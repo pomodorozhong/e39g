@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { beforeAll, describe, expect, test } from "vitest";
+import { draftKanban, elementIds } from "./draft.js";
+import { find, sampleBoard } from "./fixtures.js";
+
+describe("draftKanban", () => {
+  const scene = draftKanban(sampleBoard());
+
+  test("gives the same file every time", () => {
+    expect(JSON.stringify(draftKanban(sampleBoard()))).toBe(JSON.stringify(scene));
+  });
+
+  test("draws each column as a named frame and each card inside it", () => {
+    const tue = find(scene, elementIds.column("tue"));
+    expect(tue.type).toBe("frame");
+    expect(tue.name).toBe("Tue");
+    const card = find(scene, elementIds.card("clean-flat"));
+    expect(card.frameId).toBe(tue.id);
+    expect(card.customData).toEqual({ e39g: { kind: "card", id: "clean-flat" } });
+    expect(find(scene, elementIds.card("pack-books")).customData).toEqual({ e39g: { kind: "card", id: "pack-books", data: { boxes: 4 } } });
+  });
+
+  test("binds each card's words to it", () => {
+    const card = find(scene, elementIds.card("book-van"));
+    const words = find(scene, elementIds.cardText("book-van"));
+    expect(card.boundElements).toContainEqual({ type: "text", id: words.id });
+    expect(words.containerId).toBe(card.id);
+    expect(words.originalText).toBe("Book the van");
+  });
+
+  test("locks the lanes so dragging cards can't move them", () => {
+    expect(find(scene, elementIds.lane("home")).locked).toBe(true);
+    expect(find(scene, elementIds.laneLabel("home")).locked).toBe(true);
+  });
+
+  test("attaches link arrows to both cards", () => {
+    const a = scene.elements.find((e) => e.type === "arrow")!;
+    expect(a.startBinding?.elementId).toBe(elementIds.card("hand-keys"));
+    expect(a.endBinding?.elementId).toBe(elementIds.card("clean-flat"));
+    expect(find(scene, elementIds.card("hand-keys")).boundElements).toContainEqual({ type: "arrow", id: a.id });
+  });
+
+  test("puts later cards in a cell below earlier ones", () => {
+    expect(find(scene, elementIds.card("book-van")).y).toBeGreaterThan(find(scene, elementIds.card("pack-books")).y);
+  });
+});
+
+describe("in Excalidraw itself", () => {
+  let excalidraw: typeof import("@excalidraw/excalidraw");
+
+  beforeAll(async () => {
+    // Just enough of a browser for Excalidraw's loader to run in jsdom.
+    (HTMLCanvasElement.prototype as any).getContext = () => ({
+      measureText: (t: string) => ({ width: t.length * 10, actualBoundingBoxAscent: 14, actualBoundingBoxDescent: 4 }),
+      font: "",
+      filter: "none",
+    });
+    (globalThis as any).FontFace = class {
+      constructor(public family: string) {}
+      load() {
+        return Promise.resolve(this);
+      }
+    };
+    (document as any).fonts = { add() {}, check: () => true, load: () => Promise.resolve([]), ready: Promise.resolve(), *[Symbol.iterator]() {} };
+    excalidraw = await import("@excalidraw/excalidraw");
+  });
+
+  test("loads a drafted board without losing e39g's data", () => {
+    const scene = draftKanban(sampleBoard());
+    const restored = excalidraw.restoreElements(scene.elements as any, null) as any[];
+    expect(restored).toHaveLength(scene.elements.length);
+    for (const el of scene.elements) {
+      const r = restored.find((x) => x.id === el.id);
+      expect(r, el.id).toBeDefined();
+      expect(r.customData ?? null).toEqual(el.customData ?? null);
+      expect(r.frameId ?? null).toBe(el.frameId ?? null);
+    }
+    const arrow = restored.find((x) => x.type === "arrow");
+    expect(arrow.startBinding.elementId).toBe(elementIds.card("hand-keys"));
+  });
+
+  test("survives being saved again by Excalidraw", () => {
+    const scene = draftKanban(sampleBoard());
+    const restored = excalidraw.restoreElements(scene.elements as any, null);
+    const saved = JSON.parse(excalidraw.serializeAsJSON(restored, {}, {}, "local"));
+    const card = saved.elements.find((e: any) => e.id === elementIds.card("pack-books"));
+    expect(card.customData).toEqual({ e39g: { kind: "card", id: "pack-books", data: { boxes: 4 } } });
+    expect(card.frameId).toBe(elementIds.column("mon"));
+  });
+});
