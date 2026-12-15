@@ -1,0 +1,79 @@
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { main } from "./cli.js";
+import { elementIds } from "./kanban/draft.js";
+
+let dir: string;
+let out: string[];
+let err: string[];
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "e39g-cli-"));
+  out = [];
+  err = [];
+  vi.spyOn(console, "log").mockImplementation((...a) => void out.push(a.join(" ")));
+  vi.spyOn(console, "error").mockImplementation((...a) => void err.push(a.join(" ")));
+});
+afterEach(() => vi.restoreAllMocks());
+
+test("new, draft and read make the whole loop", async () => {
+  const board = join(dir, "week.json");
+  const drawing = join(dir, "week.excalidraw");
+  expect(await main(["new", "kanban", board, "--title", "Test week"])).toBe(0);
+  expect(await main(["draft", board])).toBe(0);
+
+  // Move a card to "Done" the way the editor would save it.
+  const scene = JSON.parse(await readFile(drawing, "utf8"));
+  const done = scene.elements.find((e: any) => e.id === elementIds.column("done"));
+  for (const e of scene.elements)
+    if (e.id === elementIds.card("first-card") || e.id === elementIds.cardText("first-card")) {
+      e.x += done.x;
+      e.frameId = done.id;
+    }
+  await writeFile(drawing, JSON.stringify(scene));
+
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain('Moved "Replace these cards with your own" from To do to Done.');
+  const written = JSON.parse(await readFile(board, "utf8"));
+  expect(written.cards.find((c: any) => c.id === "first-card").column).toBe("done");
+
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain("No changes.");
+});
+
+test("draft won't draw over a drawing that may hold edits", async () => {
+  const board = join(dir, "b.json");
+  await main(["new", "kanban", board]);
+  await main(["draft", board]);
+  expect(await main(["draft", board])).toBe(2);
+  expect(err.join()).toContain("already exists and may hold edits");
+  expect(await main(["draft", board, "--force"])).toBe(0);
+});
+
+test("read --dry-run --json reports without writing", async () => {
+  const board = join(dir, "b.json");
+  await main(["new", "kanban", board]);
+  await main(["draft", board]);
+  const before = await readFile(board, "utf8");
+  out = [];
+  expect(await main(["read", join(dir, "b.excalidraw"), "--dry-run", "--json"])).toBe(0);
+  const report = JSON.parse(out.join("\n"));
+  expect(report).toMatchObject({ written: false, changes: [], warnings: [] });
+  expect(await readFile(board, "utf8")).toBe(before);
+});
+
+test("a bad board file gives a readable error", async () => {
+  const board = join(dir, "bad.json");
+  await writeFile(board, JSON.stringify({ template: "kanban", title: "x", columns: [{ id: "a", label: "A" }], cards: [{ id: "c", column: "z", text: "t" }] }));
+  expect(await main(["draft", board])).toBe(1);
+  expect(err.join()).toContain('cards.0.column: no column has the id "z"');
+});
+
+test("unknown commands show the help", async () => {
+  expect(await main(["fly"])).toBe(2);
+  expect(err.join()).toContain("Usage:");
+});
