@@ -40,6 +40,15 @@ describe("draftKanban", () => {
     expect(find(scene, elementIds.card("hand-keys")).boundElements).toContainEqual({ type: "arrow", id: a.id });
   });
 
+  test("uses the normal font unless the board file picks another", () => {
+    const families = (sc: typeof scene) => new Set(sc.elements.filter((e) => e.type === "text").map((e) => e.fontFamily));
+    expect(families(scene)).toEqual(new Set([6]));
+    expect(scene.appState.currentItemFontFamily).toBe(6);
+    const hand = draftKanban({ ...sampleBoard(), font: "hand-drawn" });
+    expect(families(hand)).toEqual(new Set([5]));
+    expect(hand.appState.currentItemFontFamily).toBe(5);
+  });
+
   test("puts later cards in a cell below earlier ones", () => {
     expect(find(scene, elementIds.card("book-van")).y).toBeGreaterThan(find(scene, elementIds.card("pack-books")).y);
   });

@@ -30,6 +30,13 @@ describe("reading an unchanged drawing", () => {
     expect(warnings).toEqual([]);
   });
 
+  test("keeps the board's font, with or without the board file", () => {
+    const board = { ...sampleBoard(), font: "code" as const };
+    expect(readKanban(draftKanban(board), board).board.font).toBe("code");
+    expect(readKanban(draftKanban(board)).board.font).toBe("code");
+    expect(readKanban(draftKanban(sampleBoard()), sampleBoard()).board.font).toBeUndefined();
+  });
+
   test("lists no changes without a board file to compare with", () => {
     expect(readKanban(draftKanban(sampleBoard())).changes).toBeNull();
   });

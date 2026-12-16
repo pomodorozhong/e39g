@@ -10,6 +10,7 @@ export function formatKanbanBoard(board: KanbanBoard): string {
     $schema: KANBAN_SCHEMA_URL,
     template: "kanban",
     title: board.title,
+    ...(board.font ? { font: board.font } : {}),
     columns: board.columns.map((c) => ({ id: c.id, label: c.label })),
   };
   if (board.lanes?.length) out.lanes = board.lanes.map((l) => ({ id: l.id, label: l.label }));

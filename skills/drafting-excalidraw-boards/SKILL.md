@@ -34,6 +34,7 @@ The only template so far is `kanban`. Start from `e39g new kanban <name>.json`, 
 - Within one column and lane, cards are drawn top to bottom in file order, so put the most important first.
 - Put anything your workflow needs to act on later, such as an issue number or a source file, in `data`. e39g keeps it on the card through every edit and never reads it.
 - Keep card text short: a few words the user can scan.
+- Leave out `font` unless the user asks for one: the default is `"normal"`, and `"hand-drawn"` and `"code"` are the others.
 
 ## 2. Draft the drawing and hand it over
 

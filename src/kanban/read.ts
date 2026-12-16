@@ -271,7 +271,10 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
     warnings.push(`${n} drawing element${n > 1 ? "s" : ""} (shapes without text, lines, sketches or images) ${n > 1 ? "were" : "was"} ignored.`);
   }
 
-  const board: KanbanBoard = { template: "kanban", title, columns, cards };
+  // The font is a board setting, not an edit: keep the board file's, or the one the draft recorded.
+  const titleData = titleEl && e39g(titleEl);
+  const font = previous?.font ?? (titleData?.kind === "title" ? titleData.font : undefined);
+  const board: KanbanBoard = { template: "kanban", title, ...(font ? { font } : {}), columns, cards };
   if (lanes.length) board.lanes = lanes.map(({ id, label }) => ({ id, label }));
   if (links.length) board.links = links;
   if (notes.length) board.notes = notes;

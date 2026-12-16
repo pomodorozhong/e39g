@@ -1,5 +1,6 @@
 import {
   arrow,
+  DEFAULT_FONT,
   FONT_SIZE,
   frame,
   rectangle,
@@ -10,6 +11,7 @@ import {
   wrapText,
   type ExElement,
   type ExScene,
+  type FontName,
 } from "../excalidraw/elements.js";
 import type { KanbanBoard, KanbanCard } from "./schema.js";
 
@@ -46,7 +48,7 @@ export const elementIds = {
 
 /** Data e39g keeps on each element it draws, under customData.e39g. */
 export type E39gData =
-  | { kind: "title"; template: "kanban" }
+  | { kind: "title"; template: "kanban"; font?: FontName }
   | { kind: "column"; id: string }
   | { kind: "lane"; id: string }
   | { kind: "lane-label"; lane: string }
@@ -66,6 +68,8 @@ interface Placed {
 /** Turn a kanban board file into an Excalidraw drawing. */
 export function draftKanban(board: KanbanBoard): ExScene {
   const { columnWidth, columnGap, padding, cardGap } = LAYOUT;
+  const font = board.font ?? DEFAULT_FONT;
+  const wrap = (t: string, width: number, size: number) => wrapText(t, width, size, font);
   const lanes = board.lanes?.length ? board.lanes : [undefined];
   const notesNear = new Map<string, string[]>();
   const looseNotes: string[] = [];
@@ -78,10 +82,10 @@ export function draftKanban(board: KanbanBoard): ExScene {
   const cells = new Map<string, Placed[]>();
   const cellKey = (column: string, lane: string | undefined) => `${column}\u0000${lane ?? ""}`;
   for (const card of board.cards) {
-    const wrapped = wrapText(card.text, CARD_WIDTH - 2 * padding, FONT_SIZE);
+    const wrapped = wrap(card.text, CARD_WIDTH - 2 * padding, FONT_SIZE);
     const height = Math.max(LAYOUT.minCardHeight, textHeight(wrapped, FONT_SIZE) + 2 * padding);
     const notes = (notesNear.get(card.id) ?? []).map((t) => {
-      const w = wrapText(t, CARD_WIDTH, SMALL_FONT_SIZE);
+      const w = wrap(t, CARD_WIDTH, SMALL_FONT_SIZE);
       return { text: t, wrapped: w, height: textHeight(w, SMALL_FONT_SIZE) };
     });
     const key = cellKey(card.column, card.lane);
@@ -103,7 +107,11 @@ export function draftKanban(board: KanbanBoard): ExScene {
 
   const elements: ExElement[] = [];
   elements.push(
-    text(elementIds.title, left, -LAYOUT.titleGap, board.title, { fontSize: 36, customData: tag({ kind: "title", template: "kanban" }) }),
+    text(elementIds.title, left, -LAYOUT.titleGap, board.title, {
+      fontSize: 36,
+      font,
+      customData: tag(board.font ? { kind: "title", template: "kanban", font: board.font } : { kind: "title", template: "kanban" }),
+    }),
   );
 
   // Lanes are locked bands behind the columns, so dragging cards never moves them.
@@ -118,10 +126,11 @@ export function draftKanban(board: KanbanBoard): ExScene {
           customData: tag({ kind: "lane", id: lane.id }),
         }),
       );
-      const label = wrapText(lane.label, LAYOUT.laneLabelWidth - 2 * padding, FONT_SIZE);
+      const label = wrap(lane.label, LAYOUT.laneLabelWidth - 2 * padding, FONT_SIZE);
       elements.push(
         text(elementIds.laneLabel(lane.id), left + padding, laneTops[i] + padding, label, {
           originalText: lane.label,
+          font,
           locked: true,
           customData: tag({ kind: "lane-label", lane: lane.id }),
         }),
@@ -150,6 +159,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
           containerId: box.id,
           width: CARD_WIDTH - 2 * padding,
           originalText: card.text,
+          font,
         });
         label.y = box.y + (placed.height - label.height) / 2;
         label.frameId = frameId;
@@ -161,6 +171,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
             fontSize: SMALL_FONT_SIZE,
             color: NOTE_INK,
             originalText: note.text,
+            font,
             customData: tag({ kind: "note" }),
           });
           n.frameId = frameId;
@@ -175,12 +186,13 @@ export function draftKanban(board: KanbanBoard): ExScene {
   // Loose notes sit far enough below the board not to read as any card's note.
   let noteY = boardHeight + LAYOUT.noteDistance + 40;
   for (const note of looseNotes) {
-    const wrapped = wrapText(note, 2 * columnWidth, SMALL_FONT_SIZE);
+    const wrapped = wrap(note, 2 * columnWidth, SMALL_FONT_SIZE);
     elements.push(
       text(elementIds.note(elements.length), 0, noteY, wrapped, {
         fontSize: SMALL_FONT_SIZE,
         color: NOTE_INK,
         originalText: note,
+        font,
         customData: tag({ kind: "note" }),
       }),
     );
@@ -204,14 +216,14 @@ export function draftKanban(board: KanbanBoard): ExScene {
     if (link.label) {
       a.boundElements = [{ type: "text", id: elementIds.linkLabel(i) }];
       const mid = { x: a.x + (a.points![1][0]) / 2, y: a.y + (a.points![1][1]) / 2 };
-      const label = text(elementIds.linkLabel(i), 0, 0, link.label, { fontSize: SMALL_FONT_SIZE, containerId: id });
+      const label = text(elementIds.linkLabel(i), 0, 0, link.label, { fontSize: SMALL_FONT_SIZE, font, containerId: id });
       label.x = mid.x - label.width / 2;
       label.y = mid.y - label.height / 2;
       elements.push(label);
     }
   });
 
-  return scene(elements);
+  return scene(elements, font);
 }
 
 /** Where a line from the centre of `from` toward the centre of `to` leaves `from`'s box. */

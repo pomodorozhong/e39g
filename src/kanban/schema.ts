@@ -56,6 +56,10 @@ export const kanbanBoardSchema = z
     $schema: z.string().optional(),
     template: z.literal("kanban"),
     title: z.string().min(1).describe("The board's title, shown above it."),
+    font: z
+      .enum(["normal", "hand-drawn", "code"])
+      .optional()
+      .describe('The font for all text: "normal" (Nunito, the default), "hand-drawn" (Excalifont) or "code" (Comic Shanns).'),
     columns: z.array(column).min(1).describe("The columns, left to right."),
     lanes: z.array(lane).optional().describe("Optional swimlanes, top to bottom."),
     cards: z

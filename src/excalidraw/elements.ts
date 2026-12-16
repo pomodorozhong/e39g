@@ -57,8 +57,19 @@ export const SOURCE = "https://github.com/pomodorozhong/e39g";
 export const FONT_SIZE = 20;
 export const SMALL_FONT_SIZE = 16;
 export const LINE_HEIGHT = 1.25;
-/** Excalifont, Excalidraw's hand-drawn font. */
-const FONT_FAMILY = 5;
+/**
+ * The three fonts Excalidraw's font picker shows first, by the names e39g
+ * uses for them, with their Excalidraw font ids and a rough average glyph
+ * width (as a share of the font size) for sizing text before Excalidraw
+ * measures it.
+ */
+export const FONTS = {
+  "hand-drawn": { family: 5, width: 0.56 }, // Excalifont
+  normal: { family: 6, width: 0.55 }, // Nunito
+  code: { family: 8, width: 0.6 }, // Comic Shanns
+} as const;
+export type FontName = keyof typeof FONTS;
+export const DEFAULT_FONT: FontName = "normal";
 const INK = "#1e1e1e";
 
 /** A 31-bit hash, used for Excalidraw's random seeds so output is stable. */
@@ -113,14 +124,14 @@ function base(id: string, type: string, x: number, y: number, width: number, hei
   };
 }
 
-/** Rough text width for Excalifont, for sizing boxes before Excalidraw measures it. */
-export function estimateTextWidth(text: string, fontSize: number): number {
-  return Math.max(...text.split("\n").map((line) => line.length), 1) * fontSize * 0.56;
+/** Rough text width, for sizing boxes before Excalidraw measures it. */
+export function estimateTextWidth(text: string, fontSize: number, font: FontName = DEFAULT_FONT): number {
+  return Math.max(...text.split("\n").map((line) => line.length), 1) * fontSize * FONTS[font].width;
 }
 
 /** Break text into lines that fit a width, at spaces where possible. */
-export function wrapText(text: string, maxWidth: number, fontSize: number): string {
-  const perLine = Math.max(4, Math.floor(maxWidth / (fontSize * 0.56)));
+export function wrapText(text: string, maxWidth: number, fontSize: number, font: FontName = DEFAULT_FONT): string {
+  const perLine = Math.max(4, Math.floor(maxWidth / (fontSize * FONTS[font].width)));
   const out: string[] = [];
   for (const paragraph of text.split("\n")) {
     let line = "";
@@ -175,6 +186,7 @@ export function text(
   value: string,
   options: {
     fontSize?: number;
+    font?: FontName;
     containerId?: string;
     width?: number;
     height?: number;
@@ -186,7 +198,8 @@ export function text(
   } = {},
 ): ExElement {
   const fontSize = options.fontSize ?? FONT_SIZE;
-  const width = options.width ?? estimateTextWidth(value, fontSize);
+  const font = options.font ?? DEFAULT_FONT;
+  const width = options.width ?? estimateTextWidth(value, fontSize, font);
   const height = options.height ?? textHeight(value, fontSize);
   return {
     ...base(id, "text", x, y, width, height),
@@ -194,7 +207,7 @@ export function text(
     locked: options.locked ?? false,
     text: value,
     fontSize,
-    fontFamily: FONT_FAMILY,
+    fontFamily: FONTS[font].family,
     textAlign: options.align ?? (options.containerId ? "center" : "left"),
     verticalAlign: options.containerId ? "middle" : "top",
     containerId: options.containerId ?? null,
@@ -242,13 +255,14 @@ export function arrow(
   };
 }
 
-export function scene(elements: ExElement[]): ExScene {
+/** A whole drawing. New text the user types starts in `font`. */
+export function scene(elements: ExElement[], font: FontName = DEFAULT_FONT): ExScene {
   return {
     type: "excalidraw",
     version: 2,
     source: SOURCE,
     elements: elements.map((e, i) => ({ ...e, index: fractionalIndex(i) })),
-    appState: { viewBackgroundColor: "#ffffff", gridSize: 20 },
+    appState: { viewBackgroundColor: "#ffffff", gridSize: 20, currentItemFontFamily: FONTS[font].family },
     files: {},
   };
 }

@@ -14,6 +14,15 @@
       "minLength": 1,
       "description": "The board's title, shown above it."
     },
+    "font": {
+      "description": "The font for all text: \"normal\" (Nunito, the default), \"hand-drawn\" (Excalifont) or \"code\" (Comic Shanns).",
+      "type": "string",
+      "enum": [
+        "normal",
+        "hand-drawn",
+        "code"
+      ]
+    },
     "columns": {
       "minItems": 1,
       "type": "array",
