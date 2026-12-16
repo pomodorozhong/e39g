@@ -18,6 +18,5 @@
     { "id": "clean-flat", "column": "tue", "lane": "home", "text": "Clean the old flat before the inspection on Thursday" },
     { "id": "hand-keys", "column": "wed", "lane": "home", "text": "Hand over the keys" }
   ],
-  "links": [{ "from": "hand-keys", "to": "clean-flat", "label": "waits on" }],
-  "notes": [{ "text": "Ask about parking", "near": "book-van" }, { "text": "The whole week is tight" }]
+  "links": [{ "from": "clean-flat", "to": "hand-keys", "label": "then" }]
 }
