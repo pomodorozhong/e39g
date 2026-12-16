@@ -107,7 +107,7 @@ function base(id: string, type: string, x: number, y: number, width: number, hei
     fillStyle: "solid",
     strokeWidth: 2,
     strokeStyle: "solid",
-    roughness: 1,
+    roughness: 0, // "Architect": clean lines, not hand-drawn
     opacity: 100,
     groupIds: [] as string[],
     frameId: null as string | null,
@@ -255,14 +255,14 @@ export function arrow(
   };
 }
 
-/** A whole drawing. New text the user types starts in `font`. */
+/** A whole drawing. New text the user types starts in `font`, and new shapes have clean lines. */
 export function scene(elements: ExElement[], font: FontName = DEFAULT_FONT): ExScene {
   return {
     type: "excalidraw",
     version: 2,
     source: SOURCE,
     elements: elements.map((e, i) => ({ ...e, index: fractionalIndex(i) })),
-    appState: { viewBackgroundColor: "#ffffff", gridSize: 20, currentItemFontFamily: FONTS[font].family },
+    appState: { viewBackgroundColor: "#ffffff", gridSize: 20, currentItemFontFamily: FONTS[font].family, currentItemRoughness: 0 },
     files: {},
   };
 }

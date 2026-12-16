@@ -54,7 +54,7 @@ Wrote week.json.
 
 Only `kanban` so far: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). See [the example](examples/week.json), or run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
 
-Text is drawn in Nunito, Excalidraw's "normal" font. To use another of the fonts Excalidraw's font picker shows first, set `"font"` in the board file to `"hand-drawn"` (Excalifont) or `"code"` (Comic Shanns). New text typed in the editor starts in the same font.
+Text is drawn in Nunito, Excalidraw's "normal" font. To use another of the fonts Excalidraw's font picker shows first, set `"font"` in the board file to `"hand-drawn"` (Excalifont) or `"code"` (Comic Shanns). New text typed in the editor starts in the same font. Boxes and arrows are drawn with clean lines rather than hand-drawn ones, and so are new shapes drawn in the editor.
 
 Each card has an optional `data` object for your own fields, such as an issue number. e39g keeps it on the card through every edit and never reads it.
 

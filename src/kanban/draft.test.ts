@@ -49,6 +49,11 @@ describe("draftKanban", () => {
     expect(hand.appState.currentItemFontFamily).toBe(5);
   });
 
+  test("draws clean lines, not hand-drawn ones, and starts new shapes that way", () => {
+    expect(new Set(scene.elements.map((e) => e.roughness))).toEqual(new Set([0]));
+    expect(scene.appState.currentItemRoughness).toBe(0);
+  });
+
   test("puts later cards in a cell below earlier ones", () => {
     expect(find(scene, elementIds.card("book-van")).y).toBeGreaterThan(find(scene, elementIds.card("pack-books")).y);
   });
