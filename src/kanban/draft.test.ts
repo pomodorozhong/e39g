@@ -54,6 +54,19 @@ describe("draftKanban", () => {
     expect(scene.appState.currentItemRoughness).toBe(0);
   });
 
+  test("curves an arrow between columns under both cards, with its label in the room left there", () => {
+    const a = find(scene, elementIds.link(0));
+    const from = find(scene, elementIds.card("hand-keys"));
+    const to = find(scene, elementIds.card("clean-flat"));
+    const lowest = Math.max(from.y + from.height, to.y + to.height);
+    expect(a.points).toHaveLength(3);
+    expect(a.y + a.points![1][1]).toBeGreaterThan(lowest);
+    const label = find(scene, elementIds.linkLabel(0));
+    expect(label.y).toBeGreaterThan(lowest);
+    expect(label.x).toBeLessThan(from.x);
+    expect(label.x + label.width).toBeGreaterThan(to.x + to.width);
+  });
+
   test("puts later cards in a cell below earlier ones", () => {
     expect(find(scene, elementIds.card("book-van")).y).toBeGreaterThan(find(scene, elementIds.card("pack-books")).y);
   });

@@ -230,21 +230,23 @@ export function frame(
   return { ...base(id, "frame", x, y, width, height), name, ...(customData ? { customData } : {}) };
 }
 
+/** An arrow bound to two elements, straight, or curving through `via` when given. */
 export function arrow(
   id: string,
   start: { x: number; y: number; elementId: string },
   end: { x: number; y: number; elementId: string },
   customData?: Record<string, unknown>,
+  via?: { x: number; y: number },
 ): ExElement {
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
+  const points: [number, number][] = [[0, 0]];
+  if (via) points.push([via.x - start.x, via.y - start.y]);
+  points.push([end.x - start.x, end.y - start.y]);
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
   return {
-    ...base(id, "arrow", start.x, start.y, Math.abs(dx), Math.abs(dy)),
+    ...base(id, "arrow", start.x, start.y, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
     roundness: { type: 2 },
-    points: [
-      [0, 0],
-      [dx, dy],
-    ],
+    points,
     lastCommittedPoint: null,
     startBinding: { elementId: start.elementId, focus: 0, gap: 4 },
     endBinding: { elementId: end.elementId, focus: 0, gap: 4 },
@@ -255,7 +257,6 @@ export function arrow(
   };
 }
 
-/** A whole drawing. New text the user types starts in `font`, and new shapes have clean lines. */
 export function scene(elements: ExElement[], font: FontName = DEFAULT_FONT): ExScene {
   return {
     type: "excalidraw",
