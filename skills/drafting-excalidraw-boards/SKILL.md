@@ -34,6 +34,7 @@ The only template so far is `kanban`. Start from `e39g new kanban <name>.json`, 
 - Within one column and lane, cards are drawn top to bottom in file order, so put the most important first.
 - Put anything your workflow needs to act on later, such as an issue number or a source file, in `data`. e39g keeps it on the card through every edit and never reads it.
 - Keep card text short: a few words the user can scan.
+- Leave `color` out, so cards are yellow, unless a card must stand out: `"red"` for high priority or urgent, and `"orange"`, `"green"`, `"blue"`, `"purple"` or `"grey"` only for a meaning the user agreed on. If most cards are coloured, none stand out.
 - Leave out `font` unless the user asks for one: the default is `"normal"`, and `"hand-drawn"` and `"code"` are the others.
 
 ## 2. Draft the drawing and hand it over
@@ -44,6 +45,7 @@ The only template so far is `kanban`. Start from `e39g new kanban <name>.json`, 
    - Drag cards between columns and lanes, and up or down to reorder them.
    - Add a card by drawing a box and typing in it; delete one by deleting its box.
    - Draw an arrow from one card to another, snapping both ends on, to add a link.
+   - Change a card's fill colour, such as red for high priority.
    - Type loose text next to a card to leave a note on it, such as why it moved.
 4. Wait until they say they're done.
 

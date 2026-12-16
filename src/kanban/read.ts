@@ -1,6 +1,6 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
-import { elementIds, LAYOUT, type E39gData } from "./draft.js";
-import { BoardFileError, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
+import { CARD_FILLS, elementIds, LAYOUT, type E39gData } from "./draft.js";
+import { BoardFileError, CARD_COLORS, type CardColor, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
 
 
 export type Change =
@@ -14,6 +14,7 @@ export type Change =
   | { type: "card-removed"; card: string; text: string }
   | { type: "card-moved"; card: string; text: string; from: { column: string; lane?: string }; to: { column: string; lane?: string } }
   | { type: "card-edited"; card: string; from: string; to: string }
+  | { type: "card-recolored"; card: string; text: string; from: CardColor; to: CardColor }
   | { type: "cards-reordered"; column: string; lane?: string; order: string[] }
   | { type: "link-added"; from: string; to: string; label?: string }
   | { type: "link-removed"; from: string; to: string; label?: string }
@@ -31,6 +32,30 @@ export interface ReadResult {
 }
 
 const SHAPES = new Set(["rectangle", "ellipse", "diamond"]);
+
+/** The card colour nearest a shape's fill. No fill counts as the default, yellow. */
+function colorOf(shape: ExElement): CardColor {
+  const fill = String(shape.backgroundColor ?? "transparent").toLowerCase();
+  const rgb = (hex: string) => {
+    const m = /^#([0-9a-f]{6})$/.exec(hex) ?? /^#([0-9a-f]{3})$/.exec(hex);
+    if (!m) return null;
+    const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join("") : m[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  };
+  const target = rgb(fill);
+  if (!target) return "yellow";
+  let best: CardColor = "yellow";
+  let bestDistance = Infinity;
+  for (const name of CARD_COLORS) {
+    const [r, g, b] = rgb(CARD_FILLS[name])!;
+    const d = (r - target[0]) ** 2 + (g - target[1]) ** 2 + (b - target[2]) ** 2;
+    if (d < bestDistance) {
+      bestDistance = d;
+      best = name;
+    }
+  }
+  return best;
+}
 const FRAMES = new Set(["frame", "magicframe"]);
 
 function e39g(el: ExElement): E39gData | undefined {
@@ -122,7 +147,7 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
     const label = (labelEl && textOf(labelEl)) || prevLane.get(id)?.label || id;
     return [{ id, label, band }];
   });
-  for (const e of elements) if (e39g(e)?.kind === "lane-label") used.add(e);
+  for (const e of elements) if (e39g(e)?.kind === "lane-label" || e39g(e)?.kind === "lane-divider") used.add(e);
 
   // Cards: shapes with words in them, plus e39g's own cards.
   const boundTextOf = (shape: ExElement) => {
@@ -208,6 +233,8 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
 
     const card: KanbanCard = { id, column: columns[columnIndex].id, text: words };
     if (lanes.length) card.lane = lanes[laneIndex].id;
+    const color = colorOf(shape);
+    if (color !== "yellow") card.color = color;
     if (data) card.data = data;
     raw.push({ card, el: shape, columnIndex, laneIndex });
   }
@@ -318,6 +345,8 @@ export function diffKanban(before: KanbanBoard, after: KanbanBoard): Change[] {
     }
     if (b.column !== c.column || b.lane !== c.lane) changes.push({ type: "card-moved", card: c.id, text: c.text, from: where(b), to: where(c) });
     if (b.text !== c.text) changes.push({ type: "card-edited", card: c.id, from: b.text, to: c.text });
+    if ((b.color ?? "yellow") !== (c.color ?? "yellow"))
+      changes.push({ type: "card-recolored", card: c.id, text: c.text, from: b.color ?? "yellow", to: c.color ?? "yellow" });
   }
   for (const c of before.cards) if (!afterCards.has(c.id)) changes.push({ type: "card-removed", card: c.id, text: c.text });
 
@@ -404,6 +433,8 @@ export function describeChange(change: Change, board: KanbanBoard, before?: Kanb
       return `Moved ${q(change.text)} from ${place(change.from)} to ${place(change.to)}.`;
     case "card-edited":
       return `Changed the card ${q(change.from)} to ${q(change.to)}.`;
+    case "card-recolored":
+      return `Made ${q(change.text)} ${change.to} (it was ${change.from}).`;
     case "cards-reordered":
       return `Reordered ${place(change)}: ${change.order.map((id) => q(cardText(id))).join(", ")}.`;
     case "link-added":

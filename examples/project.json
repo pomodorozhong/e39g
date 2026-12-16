@@ -16,7 +16,7 @@
     { "id": "scale-servings", "column": "todo", "text": "Scale servings up and down", "data": { "issue": 19 } },
     { "id": "search-ingredient", "column": "todo", "text": "Search by ingredient", "data": { "issue": 22 } },
     { "id": "photo-upload", "column": "doing", "text": "Add a photo to a recipe", "data": { "issue": 15, "owner": "sam" } },
-    { "id": "offline-cache", "column": "doing", "text": "Keep saved recipes offline", "data": { "issue": 17, "owner": "alex" } },
+    { "id": "offline-cache", "column": "doing", "text": "Keep saved recipes offline", "color": "red", "data": { "issue": 17, "owner": "alex" } },
     { "id": "timer", "column": "review", "text": "Cooking timer on each step", "data": { "issue": 12, "pr": 40 } },
     { "id": "sign-in", "column": "done", "text": "Sign in with email", "data": { "issue": 3 } },
     { "id": "recipe-page", "column": "done", "text": "Recipe page", "data": { "issue": 5 } }

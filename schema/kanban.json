@@ -99,6 +99,19 @@
             "minLength": 1,
             "description": "What the card says."
           },
+          "color": {
+            "description": "The card's colour. Leave it out for yellow, the default; use another only to make a card stand out, such as \"red\" for high priority.",
+            "type": "string",
+            "enum": [
+              "yellow",
+              "red",
+              "orange",
+              "green",
+              "blue",
+              "purple",
+              "grey"
+            ]
+          },
           "data": {
             "description": "Your own fields, such as an issue number. e39g keeps them on the card and never reads them.",
             "type": "object",

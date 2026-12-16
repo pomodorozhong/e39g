@@ -230,6 +230,33 @@ export function frame(
   return { ...base(id, "frame", x, y, width, height), name, ...(customData ? { customData } : {}) };
 }
 
+/** A straight line from (x, y) across to (x + width, y). */
+export function line(
+  id: string,
+  x: number,
+  y: number,
+  width: number,
+  options: { color?: string; dashed?: boolean; locked?: boolean; customData?: Record<string, unknown> } = {},
+): ExElement {
+  return {
+    ...base(id, "line", x, y, width, 0),
+    strokeColor: options.color ?? INK,
+    strokeWidth: 1,
+    strokeStyle: options.dashed ? "dashed" : "solid",
+    locked: options.locked ?? false,
+    points: [
+      [0, 0],
+      [width, 0],
+    ],
+    lastCommittedPoint: null,
+    startBinding: null,
+    endBinding: null,
+    startArrowhead: null,
+    endArrowhead: null,
+    ...(options.customData ? { customData: options.customData } : {}),
+  };
+}
+
 /** An arrow bound to two elements, straight, or curving through `via` when given. */
 export function arrow(
   id: string,
@@ -257,13 +284,13 @@ export function arrow(
   };
 }
 
-export function scene(elements: ExElement[], font: FontName = DEFAULT_FONT): ExScene {
+export function scene(elements: ExElement[], font: FontName = DEFAULT_FONT, appState: Record<string, unknown> = {}): ExScene {
   return {
     type: "excalidraw",
     version: 2,
     source: SOURCE,
     elements: elements.map((e, i) => ({ ...e, index: fractionalIndex(i) })),
-    appState: { viewBackgroundColor: "#ffffff", gridSize: 20, currentItemFontFamily: FONTS[font].family, currentItemRoughness: 0 },
+    appState: { viewBackgroundColor: "#ffffff", gridSize: 20, currentItemFontFamily: FONTS[font].family, currentItemRoughness: 0, ...appState },
     files: {},
   };
 }

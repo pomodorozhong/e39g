@@ -23,12 +23,20 @@ const lane = z
   })
   .strict();
 
+/** Card colours, named after their sticky-note fills. Yellow is the default. */
+export const CARD_COLORS = ["yellow", "red", "orange", "green", "blue", "purple", "grey"] as const;
+export type CardColor = (typeof CARD_COLORS)[number];
+
 const card = z
   .object({
     id,
     column: id.describe("The id of the column the card is in."),
     lane: id.optional().describe("The id of the lane the card is in. Required when the board has lanes."),
     text: z.string().min(1).describe("What the card says."),
+    color: z
+      .enum(CARD_COLORS)
+      .optional()
+      .describe('The card\'s colour. Leave it out for yellow, the default; use another only to make a card stand out, such as "red" for high priority.'),
     data: z
       .record(z.string(), z.unknown())
       .optional()

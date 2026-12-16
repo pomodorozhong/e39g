@@ -3,6 +3,7 @@ import {
   DEFAULT_FONT,
   FONT_SIZE,
   frame,
+  line,
   rectangle,
   scene,
   SMALL_FONT_SIZE,
@@ -13,7 +14,7 @@ import {
   type ExScene,
   type FontName,
 } from "../excalidraw/elements.js";
-import type { KanbanBoard, KanbanCard } from "./schema.js";
+import type { CardColor, KanbanBoard, KanbanCard } from "./schema.js";
 
 export const LAYOUT = {
   columnWidth: 300,
@@ -31,9 +32,19 @@ export const LAYOUT = {
 } as const;
 
 const CARD_WIDTH = LAYOUT.columnWidth - 2 * LAYOUT.padding;
-const CARD_FILL = "#fff3bf";
-const LANE_FILLS = ["#f1f3f5", "#f8f9fa"];
-const NOTE_INK = "#846358";
+/** Sticky-note fills, from Excalidraw's own palette so its colour picker shows them. */
+export const CARD_FILLS: Record<CardColor, string> = {
+  yellow: "#ffec99",
+  red: "#ffc9c9",
+  orange: "#ffd8a8",
+  green: "#b2f2bb",
+  blue: "#a5d8ff",
+  purple: "#d0bfff",
+  grey: "#e9ecef",
+};
+const PAPER = "#fdfcf8";
+const NOTE_INK = "#868e96";
+const LANE_LINE = "#343a40";
 
 /** The ids e39g gives the elements it draws, so they can be found again. */
 export const elementIds = {
@@ -41,6 +52,7 @@ export const elementIds = {
   column: (id: string) => `e39g-column-${id}`,
   lane: (id: string) => `e39g-lane-${id}`,
   laneLabel: (id: string) => `e39g-lane-${id}-label`,
+  laneDivider: (id: string) => `e39g-lane-${id}-divider`,
   card: (id: string) => `e39g-card-${id}`,
   cardText: (id: string) => `e39g-card-${id}-text`,
   link: (i: number) => `e39g-link-${i}`,
@@ -54,6 +66,7 @@ export type E39gData =
   | { kind: "column"; id: string }
   | { kind: "lane"; id: string }
   | { kind: "lane-label"; lane: string }
+  | { kind: "lane-divider" }
   | { kind: "card"; id: string; data?: Record<string, unknown> }
   | { kind: "link" }
   | { kind: "note" };
@@ -125,18 +138,27 @@ export function draftKanban(board: KanbanBoard): ExScene {
     }),
   );
 
-  // Lanes are locked bands behind the columns, so dragging cards never moves them.
+  // Lanes are locked, see-through bands behind the columns, so dragging cards never moves them.
+  // A dashed line marks where one lane ends and the next begins.
   if (hasLanes) {
     lanes.forEach((lane, i) => {
       if (!lane) return;
       elements.push(
         rectangle(elementIds.lane(lane.id), left, laneTops[i], boardWidth - left, laneHeights[i], {
-          fill: LANE_FILLS[i % 2],
           stroke: "transparent",
           locked: true,
           customData: tag({ kind: "lane", id: lane.id }),
         }),
       );
+      if (i > 0)
+        elements.push(
+          line(elementIds.laneDivider(lane.id), left, laneTops[i], boardWidth - left, {
+            color: LANE_LINE,
+            dashed: true,
+            locked: true,
+            customData: tag({ kind: "lane-divider" }),
+          }),
+        );
       const label = wrap(lane.label, LAYOUT.laneLabelWidth - 2 * padding, FONT_SIZE);
       elements.push(
         text(elementIds.laneLabel(lane.id), left + padding, laneTops[i] + padding, label, {
@@ -160,8 +182,8 @@ export function draftKanban(board: KanbanBoard): ExScene {
       for (const placed of cells.get(cellKey(column.id, lane?.id)) ?? []) {
         const { card } = placed;
         const box = rectangle(elementIds.card(card.id), x + padding, y, CARD_WIDTH, placed.height, {
-          fill: CARD_FILL,
-          rounded: true,
+          fill: CARD_FILLS[card.color ?? "yellow"],
+          stroke: "transparent",
           customData: tag(card.data ? { kind: "card", id: card.id, data: card.data } : { kind: "card", id: card.id }),
         });
         box.frameId = frameId;
@@ -237,7 +259,12 @@ export function draftKanban(board: KanbanBoard): ExScene {
     }
   });
 
-  return scene(elements, font);
+  return scene(elements, font, {
+    viewBackgroundColor: PAPER,
+    currentItemBackgroundColor: CARD_FILLS.yellow,
+    currentItemFillStyle: "solid",
+    currentItemRoundness: "sharp",
+  });
 }
 
 /** Where a line from the centre of `from` toward the centre of `to` leaves `from`'s box. */

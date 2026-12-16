@@ -54,6 +54,8 @@ Wrote week.json.
 
 Only `kanban` so far: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). For examples, see [a plain kanban board](examples/project.json) and [a week plan with lanes and an arrow](examples/week.json). Run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
 
+Boards look like sticky notes on paper: cards are square yellow notes with no outline, and a dashed line separates lanes. To make a card stand out, give it a `"color"`: `"red"` (such as for high priority), `"orange"`, `"green"`, `"blue"`, `"purple"` or `"grey"`. Leave it out for yellow, and keep most cards yellow so the coloured ones mean something.
+
 Text is drawn in Nunito, Excalidraw's "normal" font. To use another of the fonts Excalidraw's font picker shows first, set `"font"` in the board file to `"hand-drawn"` (Excalifont) or `"code"` (Comic Shanns). New text typed in the editor starts in the same font. Boxes and arrows are drawn with clean lines rather than hand-drawn ones, and so are new shapes drawn in the editor.
 
 Each card has an optional `data` object for your own fields, such as an issue number. e39g keeps it on the card through every edit and never reads it.
@@ -65,6 +67,7 @@ Each card has an optional `data` object for your own fields, such as an issue nu
 | Drag a card to another column or lane | The card moved |
 | Drag a card up or down in its column | The cards were reordered |
 | Change a card's words | The card was edited |
+| Change a card's fill colour | The card's colour changed, to the nearest card colour |
 | Draw a box and type in it | A new card |
 | Copy a card | A new card; the original keeps its id and data |
 | Delete a card | The card was removed |

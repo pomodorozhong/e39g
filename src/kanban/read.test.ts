@@ -102,6 +102,21 @@ describe("cards", () => {
     ]);
   });
 
+  test("changing a card's fill changes its colour, to the nearest card colour", () => {
+    const scene = draftCopy();
+    find(scene, elementIds.card("book-van")).backgroundColor = "#ffa8a8";
+    const { board, changes } = changesOf(scene);
+    expect(board.cards.find((c) => c.id === "book-van")?.color).toBe("red");
+    expect(changes).toEqual([{ type: "card-recolored", card: "book-van", text: "Book the van", from: "yellow", to: "red" }]);
+    expect(describeChange(changes[0], board)).toBe('Made "Book the van" red (it was yellow).');
+  });
+
+  test("a card with no fill is yellow", () => {
+    const scene = draftCopy();
+    find(scene, elementIds.card("book-van")).backgroundColor = "transparent";
+    expect(changesOf(scene).changes).toEqual([]);
+  });
+
   test("a shape with words that a person added is a new card", () => {
     const scene = draftCopy();
     scene.elements.push(...personCard("abc", "Buy tape", COLUMN_STEP + 20, 300, elementIds.column("tue")));

@@ -67,6 +67,23 @@ describe("draftKanban", () => {
     expect(label.x + label.width).toBeGreaterThan(to.x + to.width);
   });
 
+  test("draws cards as yellow sticky notes unless the board file gives a colour", () => {
+    expect(find(scene, elementIds.card("book-van")).backgroundColor).toBe("#ffec99");
+    expect(find(scene, elementIds.card("book-van")).strokeColor).toBe("transparent");
+    const board = sampleBoard();
+    board.cards[1].color = "red";
+    expect(find(draftKanban(board), elementIds.card("book-van")).backgroundColor).toBe("#ffc9c9");
+  });
+
+  test("marks where one lane ends and the next begins with a locked dashed line", () => {
+    const divider = find(scene, elementIds.laneDivider("work"));
+    expect(divider.type).toBe("line");
+    expect(divider.strokeStyle).toBe("dashed");
+    expect(divider.locked).toBe(true);
+    expect(divider.y).toBe(find(scene, elementIds.lane("work")).y);
+    expect(scene.elements.some((e) => e.id === elementIds.laneDivider("home"))).toBe(false);
+  });
+
   test("puts later cards in a cell below earlier ones", () => {
     expect(find(scene, elementIds.card("book-van")).y).toBeGreaterThan(find(scene, elementIds.card("pack-books")).y);
   });

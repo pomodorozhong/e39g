@@ -18,6 +18,7 @@ export function formatKanbanBoard(board: KanbanBoard): string {
     const card: Record<string, unknown> = { id: c.id, column: c.column };
     if (c.lane !== undefined) card.lane = c.lane;
     card.text = c.text;
+    if (c.color) card.color = c.color;
     if (c.data && Object.keys(c.data).length) card.data = c.data;
     return card;
   });
