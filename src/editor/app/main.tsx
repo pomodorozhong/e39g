@@ -1,4 +1,5 @@
 import { Excalidraw, serializeAsJSON } from "@excalidraw/excalidraw";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -90,6 +91,24 @@ function App() {
     return () => removeEventListener("beforeunload", warn);
   }, []);
 
+  // Show the whole board when it opens: zoom out if it doesn't fit, but never zoom in past 100%.
+  const fitOnce = useRef(false);
+  const onApi = useCallback((api: ExcalidrawImperativeAPI) => {
+    if (fitOnce.current) return;
+    fitOnce.current = true;
+    requestAnimationFrame(() => {
+      const elements = api.getSceneElements();
+      if (!elements.length) return;
+      const left = Math.min(...elements.map((e) => e.x));
+      const top = Math.min(...elements.map((e) => e.y));
+      const right = Math.max(...elements.map((e) => e.x + e.width));
+      const bottom = Math.max(...elements.map((e) => e.y + e.height));
+      const { width, height } = api.getAppState();
+      if (right - left > width * 0.9 || bottom - top > (height - 140) * 0.9)
+        api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.85, animate: false });
+    });
+  }, []);
+
   if (!initial)
     return <div className="e39g-message">{status.kind === "error" ? status.message : "Loading the drawing…"}</div>;
 
@@ -100,6 +119,7 @@ function App() {
     <Excalidraw
       initialData={{ elements: initial.elements as any, appState: { ...initial.appState, collaborators: new Map() } as any, files: initial.files as any, scrollToContent: true }}
       onChange={onChange}
+      excalidrawAPI={onApi}
       renderTopRightUI={() => <div className={`e39g-status${status.kind === "error" ? " error" : ""}`}>{label}</div>}
     />
   );
