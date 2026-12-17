@@ -25,7 +25,7 @@ Checks when the file is read: ids are unique, every `blocks` id, group field and
 ## Status and colour
 
 - **Green: can start now.** Not done, and everything blocking it is done. This includes tasks already in progress, so green always answers "what can move now".
-- **Green with a dot on its top-right corner: in progress.** The dot is a small dark-green circle centred on the corner, so it never reaches the card's words, and it's grouped with the card, so dragging the card takes it along. It reads in light and dark mode alike. (Striped cards and bands were tried first: stripes either hid the words or looked busy, worst in dark mode.)
+- **Green with a dot on its top-right corner: in progress.** The dot is a small dark-green circle centred on the corner, so it never reaches the card's words, and it's grouped with the card, so dragging the card takes it along. It reads in light and dark mode alike. (A thick green outline came first, but it read as a drawing glitch rather than a status. Stripes either hid the words or looked busy, worst in dark mode. A darker or rounded card, a dashed or sketchy border, a bar on one edge, a ring, a shadow, an "IN PROGRESS" label, and a yellow or blue fill of its own were all drawn with `e39g render` and turned down.)
 - **Red: blocked.** Something blocking it isn't done.
 - **Faded grey: done.**
 
@@ -61,12 +61,12 @@ These were drawn with a throwaway prototype on a real project's task table and c
 | Copy a dot onto a card's corner | The task is in progress |
 | Delete a card's dot | The task is no longer in progress |
 | Change a card's words | The task was edited |
-| Change the words above a card | The tag changed; deleting them removes it |
+| Change the words above a card | The tag changed; deleting them removes it. Words longer than a tag's 40 characters are kept as a note on that task, with a warning |
 | Draw a box and type in it | A new task, in the band it's in |
 | Delete a card | The task was removed, with its arrows |
 | Type loose text next to a card | A note on that task |
 
-Red and green are worked out from the arrows, so turning a red card green (or a green one red) doesn't change anything; `read` reports it as a mismatch instead of storing it. A dot counts for the card it sits on, whichever card it came from; on two overlapping cards, it counts for the one whose top-right corner is nearest. Grey wins: a grey card with a dot is done.
+The drawing shows a tag in capitals, so a retyped tag reads back as typed, which is usually in capitals ("YOUR CALL"), while one whose letters didn't change, ignoring case, keeps its casing from the board file. Red and green are worked out from the arrows, so turning a red card green (or a green one red) doesn't change anything; `read` reports it as a mismatch instead of storing it. A dot counts for the card it sits on, whichever card it came from; on two overlapping cards, it counts for the one whose top-right corner is nearest. Grey wins: a grey card with a dot is done.
 
 After the changes, `read` adds what they mean: tasks that can start now and couldn't before, tasks that became blocked, split groups, and any loop the new arrows made (a loop is reported and the board file is left alone).
 
