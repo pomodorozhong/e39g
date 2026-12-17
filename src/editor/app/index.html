@@ -2,13 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>e39g editor</title>
     <style>
       html, body, #root { height: 100%; margin: 0; }
       .e39g-status { font: 13px system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; background: #f1f3f5; color: #1e1e1e; white-space: nowrap; }
       .e39g-status.error { background: #ffe3e3; color: #c92a2a; }
+      /* Excalidraw marks its container with theme--dark; the badge sits inside it. */
+      .excalidraw.theme--dark .e39g-status { background: #232329; color: #e3e3e8; }
+      .excalidraw.theme--dark .e39g-status.error { background: #4a1f22; color: #ffa8a8; }
       .e39g-message { font: 16px system-ui, sans-serif; padding: 24px; }
+      @media (prefers-color-scheme: dark) {
+        html, body { background: #121212; }
+        .e39g-message { color: #e3e3e8; }
+      }
     </style>
   </head>
   <body>

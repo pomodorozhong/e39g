@@ -9,6 +9,13 @@ type Scene = { elements: readonly unknown[]; appState: Record<string, unknown>; 
 
 const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
 const SAVE_DELAY = 600;
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+/** The drawing's own theme if it sets one, or else the system's: dark when macOS (or any OS) is in dark mode. */
+function startTheme(appState: Record<string, unknown>): "light" | "dark" {
+  if (appState.theme === "light" || appState.theme === "dark") return appState.theme;
+  return systemDark.matches ? "dark" : "light";
+}
 
 function App() {
   const [initial, setInitial] = useState<Scene | null>(null);
@@ -51,9 +58,29 @@ function App() {
       }),
   );
 
+  // Follow the system when it switches between light and dark, until the theme is picked by hand in the editor's menu.
+  const api = useRef<ExcalidrawImperativeAPI | null>(null);
+  const followSystem = useRef(true);
+  const lastTheme = useRef<string | null>(null);
+  useEffect(() => {
+    const follow = () => {
+      if (!followSystem.current || !api.current) return;
+      const theme = systemDark.matches ? "dark" : "light";
+      lastTheme.current = theme;
+      api.current.updateScene({ appState: { theme } as any });
+    };
+    systemDark.addEventListener("change", follow);
+    return () => systemDark.removeEventListener("change", follow);
+  }, []);
+  const watchTheme = useCallback((theme: string) => {
+    if (lastTheme.current !== null && theme !== lastTheme.current) followSystem.current = false;
+    lastTheme.current = theme;
+  }, []);
+
   const onChange = useCallback(
     (elements: readonly any[], appState: any, files: any) => {
       if (!initial) return;
+      watchTheme(appState.theme);
       if (!saver.hasBaseline) {
         // The first change event fires on load, before any edit: it is the baseline.
         saver.baseline(serializeAsJSON(elements, appState, files, "local"));
@@ -61,7 +88,7 @@ function App() {
       }
       saver.change(() => serializeAsJSON(elements, appState, files, "local"));
     },
-    [initial, saver],
+    [initial, saver, watchTheme],
   );
 
   useEffect(() => {
@@ -76,6 +103,7 @@ function App() {
   // Show the whole board when it opens: zoom out if it doesn't fit, but never zoom in past 100%.
   const fitOnce = useRef(false);
   const onApi = useCallback((excalidraw: ExcalidrawImperativeAPI) => {
+    api.current = excalidraw;
     if (fitOnce.current) return;
     fitOnce.current = true;
     requestAnimationFrame(() => {
@@ -99,7 +127,7 @@ function App() {
 
   return (
     <Excalidraw
-      initialData={{ elements: initial.elements as any, appState: { ...initial.appState, collaborators: new Map() } as any, files: initial.files as any, scrollToContent: true }}
+      initialData={{ elements: initial.elements as any, appState: { ...initial.appState, theme: startTheme(initial.appState), collaborators: new Map() } as any, files: initial.files as any, scrollToContent: true }}
       onChange={onChange}
       excalidrawAPI={onApi}
       renderTopRightUI={() => <div className={`e39g-status${status.kind === "error" ? " error" : ""}`}>{label}</div>}
