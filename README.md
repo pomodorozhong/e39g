@@ -83,7 +83,7 @@ Anything else, such as a sketch, a line, or a shape with no words, is ignored an
 
 ## The local editor
 
-`e39g open` serves Excalidraw from your own machine and saves your changes straight back to the file. It listens on `127.0.0.1` only, its link carries a random token that every request needs, and it reads and writes only the file you opened. If the file changes on disk while the editor is open, it stops saving and asks you to reload, rather than overwriting the newer file.
+`e39g open` serves Excalidraw from your own machine and saves your changes straight back to the file. It listens on `127.0.0.1` only, its link carries a random token that reading or saving the drawing needs, and it reads and writes only the file you opened. If the file changes on disk while the editor is open, it stops saving and asks you to reload, rather than overwriting the newer file.
 
 You don't have to use it. excalidraw.com, the VS Code Excalidraw extension, and the Obsidian Excalidraw plugin are built on the same Excalidraw library, so they should keep `customData` and frames too, though e39g's tests only cover its own editor. Save back to the same path and run `e39g read`, and if it reports changes you didn't make, use `e39g open` instead.
 
