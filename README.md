@@ -77,6 +77,8 @@ Each card has an optional `data` object for your own fields, such as an issue nu
 | Rename a column's frame | The column was renamed |
 | Add a frame | A new column |
 
+When the editor saves, it gives each card and column you added its id, made from its words or name, and stores it in the drawing. From then on, rewording or moving that card reads as an edit or a move, not as one card removed and another added. A drawing edited elsewhere, such as on excalidraw.com, gets these ids from `e39g read` instead, which can't keep them across rewording.
+
 Anything else, such as a sketch, a line, or a shape with no words, is ignored and counted in a warning. When e39g has to guess, such as for a card left between two columns or an arrow with a loose end, it says so in a warning.
 
 ## The local editor

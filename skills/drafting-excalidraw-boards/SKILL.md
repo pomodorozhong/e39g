@@ -55,7 +55,7 @@ Run `e39g read <name>.excalidraw`. It compares the drawing with the board file, 
 
 - Treat the change list as what the user did. Notes next to a card are often their reason: read them with the changes.
 - Read every warning. A warning means e39g had to guess, such as a card dropped between two columns or an arrow with a loose end. Ask the user about each guess that matters before acting on it.
-- Cards the user added get ids made from their words and have no `data`. Fill in `data` if your workflow needs it.
+- Cards the user added get ids made from their words when the editor first saves them, and keep those ids if the user rewords them later. They have no `data`: fill it in the board file if your workflow needs it, and e39g keeps it from then on.
 
 ## 4. Confirm, then act
 

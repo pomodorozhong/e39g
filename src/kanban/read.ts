@@ -1,5 +1,6 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
 import { elementIds, LAYOUT, type E39gData } from "./draft.js";
+import { slug, uniqueId } from "./ids.js";
 import { cardColorOf } from "./palette.js";
 import { BoardFileError, type CardColor, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
 
@@ -42,23 +43,6 @@ function e39g(el: ExElement): E39gData | undefined {
 }
 
 const center = (el: ExElement) => ({ x: el.x + el.width / 2, y: el.y + el.height / 2 });
-
-function slug(text: string, fallback: string): string {
-  const s = text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40)
-    .replace(/-+$/, "");
-  return s || fallback;
-}
-
-function uniqueId(base: string, taken: Set<string>): string {
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-  taken.add(id);
-  return id;
-}
 
 /** Gap between two boxes, 0 if they overlap. */
 function boxDistance(a: ExElement, b: ExElement): number {
