@@ -102,7 +102,7 @@ describe("cards", () => {
     ]);
   });
 
-  test("changing a card's fill changes its colour, to the nearest card colour", () => {
+  test("changing a card's fill changes its colour", () => {
     const scene = draftCopy();
     find(scene, elementIds.card("book-van")).backgroundColor = "#ffa8a8";
     const { board, changes } = changesOf(scene);

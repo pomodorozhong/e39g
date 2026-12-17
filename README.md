@@ -67,7 +67,7 @@ Each card has an optional `data` object for your own fields, such as an issue nu
 | Drag a card to another column or lane | The card moved |
 | Drag a card up or down in its column | The cards were reordered |
 | Change a card's words | The card was edited |
-| Change a card's fill colour | The card's colour changed, to the nearest card colour |
+| Change a card's fill colour | The card's colour changed. Any shade from Excalidraw's colour picker counts as its family, so a dark red is red and pink is red too |
 | Draw a box and type in it | A new card |
 | Copy a card | A new card; the original keeps its id and data |
 | Delete a card | The card was removed |

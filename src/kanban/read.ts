@@ -1,6 +1,7 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
-import { CARD_FILLS, elementIds, LAYOUT, type E39gData } from "./draft.js";
-import { BoardFileError, CARD_COLORS, type CardColor, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
+import { elementIds, LAYOUT, type E39gData } from "./draft.js";
+import { cardColorOf } from "./palette.js";
+import { BoardFileError, type CardColor, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
 
 
 export type Change =
@@ -33,29 +34,6 @@ export interface ReadResult {
 
 const SHAPES = new Set(["rectangle", "ellipse", "diamond"]);
 
-/** The card colour nearest a shape's fill. No fill counts as the default, grey. */
-function colorOf(shape: ExElement): CardColor {
-  const fill = String(shape.backgroundColor ?? "transparent").toLowerCase();
-  const rgb = (hex: string) => {
-    const m = /^#([0-9a-f]{6})$/.exec(hex) ?? /^#([0-9a-f]{3})$/.exec(hex);
-    if (!m) return null;
-    const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join("") : m[1];
-    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  };
-  const target = rgb(fill);
-  if (!target) return "grey";
-  let best: CardColor = "grey";
-  let bestDistance = Infinity;
-  for (const name of CARD_COLORS) {
-    const [r, g, b] = rgb(CARD_FILLS[name])!;
-    const d = (r - target[0]) ** 2 + (g - target[1]) ** 2 + (b - target[2]) ** 2;
-    if (d < bestDistance) {
-      bestDistance = d;
-      best = name;
-    }
-  }
-  return best;
-}
 const FRAMES = new Set(["frame", "magicframe"]);
 
 function e39g(el: ExElement): E39gData | undefined {
@@ -233,7 +211,7 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
 
     const card: KanbanCard = { id, column: columns[columnIndex].id, text: words };
     if (lanes.length) card.lane = lanes[laneIndex].id;
-    const color = colorOf(shape);
+    const color = cardColorOf(shape.backgroundColor);
     if (color !== "grey") card.color = color;
     if (data) card.data = data;
     raw.push({ card, el: shape, columnIndex, laneIndex });
