@@ -27,7 +27,7 @@ export const LAYOUT = {
   titleGap: 100,
   /** How close (in canvas units) a free text must be to a card to count as its note. */
   noteDistance: 120,
-  /** Room left under a card that an arrow to another column starts or ends at, for the arrow to curve through. */
+  /** Room left under a card that an arrow to another column starts or ends at, for the arrow to run through. */
   linkRoom: 56,
 } as const;
 
@@ -77,7 +77,7 @@ interface Placed {
   card: KanbanCard;
   wrapped: string;
   height: number;
-  /** Room under the card for a curving arrow. */
+  /** Room under the card for an arrow running under it. */
   room: number;
   notes: { text: string; wrapped: string; height: number }[];
 }
@@ -95,11 +95,11 @@ export function draftKanban(board: KanbanBoard): ExScene {
     else looseNotes.push(note.text);
   }
 
-  // Arrows between columns curve under their cards, so those cards get room below.
+  // Arrows between columns run under their cards, so those cards get room below.
   const columnOf = new Map(board.cards.map((c) => [c.id, c.column]));
-  const curving = new Set<string>();
+  const under = new Set<string>();
   for (const link of board.links ?? [])
-    if (columnOf.get(link.from) !== columnOf.get(link.to)) curving.add(link.from).add(link.to);
+    if (columnOf.get(link.from) !== columnOf.get(link.to)) under.add(link.from).add(link.to);
 
   // Size every card, then each lane from its tallest cell.
   const cells = new Map<string, Placed[]>();
@@ -112,7 +112,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
       return { text: t, wrapped: w, height: textHeight(w, SMALL_FONT_SIZE) };
     });
     const key = cellKey(card.column, card.lane);
-    const room = curving.has(card.id) ? LAYOUT.linkRoom : 0;
+    const room = under.has(card.id) ? LAYOUT.linkRoom : 0;
     cells.set(key, [...(cells.get(key) ?? []), { card, wrapped, height, room, notes }]);
   }
   const stackHeight = (items: Placed[]) =>
@@ -237,21 +237,21 @@ export function draftKanban(board: KanbanBoard): ExScene {
     const to = cardBoxes.get(link.to);
     if (!from || !to) return;
     const id = elementIds.link(i);
-    // Between columns, the arrow runs from the bottom of one card to the bottom of the other,
-    // curving through the room left under them, so neither it nor its label hides in the gap.
-    // In one column, it runs straight down or up.
+    // Between columns, an elbow arrow runs down from the bottom of one card, across through the
+    // room left under both cards, and up into the bottom of the other, so neither it nor its label
+    // hides in the gap. In one column, it runs straight down or up.
     const across = link.from !== link.to && columnOf.get(link.from) !== columnOf.get(link.to);
-    const bottom = (b: ExElement) => ({ x: b.x + b.width / 2, y: b.y + b.height + 4 });
+    const bottom = (b: ExElement) => ({ x: b.x + b.width / 2, y: b.y + b.height + 4, fixedPoint: [0.5, (b.height + 4) / b.height] as [number, number] });
     const start = across ? bottom(from) : edgePoint(from, to);
     const end = across ? bottom(to) : edgePoint(to, from);
-    const via = across ? { x: (start.x + end.x) / 2, y: Math.max(start.y, end.y) + LAYOUT.linkRoom - 20 } : undefined;
-    const a = arrow(id, { ...start, elementId: from.id }, { ...end, elementId: to.id }, tag({ kind: "link" }), via);
+    const underY = across ? Math.max(start.y, end.y) + LAYOUT.linkRoom - 20 : undefined;
+    const a = arrow(id, { ...start, elementId: from.id }, { ...end, elementId: to.id }, tag({ kind: "link" }), underY);
     from.boundElements = [...(from.boundElements ?? []), { type: "arrow", id }];
     to.boundElements = [...(to.boundElements ?? []), { type: "arrow", id }];
     elements.push(a);
     if (link.label) {
       a.boundElements = [{ type: "text", id: elementIds.linkLabel(i) }];
-      const mid = via ?? { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      const mid = { x: (start.x + end.x) / 2, y: underY ?? (start.y + end.y) / 2 };
       const label = text(elementIds.linkLabel(i), 0, 0, link.label, { fontSize: SMALL_FONT_SIZE, font, containerId: id });
       label.x = mid.x - label.width / 2;
       label.y = mid.y - label.height / 2;

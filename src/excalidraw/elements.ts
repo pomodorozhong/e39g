@@ -257,29 +257,32 @@ export function line(
   };
 }
 
-/** An arrow bound to two elements, straight, or curving through `via` when given. */
-export function arrow(
-  id: string,
-  start: { x: number; y: number; elementId: string },
-  end: { x: number; y: number; elementId: string },
-  customData?: Record<string, unknown>,
-  via?: { x: number; y: number },
-): ExElement {
-  const points: [number, number][] = [[0, 0]];
-  if (via) points.push([via.x - start.x, via.y - start.y]);
-  points.push([end.x - start.x, end.y - start.y]);
+type ArrowEnd = { x: number; y: number; elementId: string; fixedPoint?: [number, number] };
+
+/**
+ * An arrow bound to two elements, with a filled triangle head. Straight, or, when `underY` is given,
+ * an elbow arrow that runs down from `start`, across at `underY`, and up or down into `end`.
+ * Elbow ends need a `fixedPoint`: where on each element the arrow attaches, as fractions of its size.
+ */
+export function arrow(id: string, start: ArrowEnd, end: ArrowEnd, customData?: Record<string, unknown>, underY?: number): ExElement {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const points: [number, number][] =
+    underY === undefined ? [[0, 0], [dx, dy]] : [[0, 0], [0, underY - start.y], [dx, underY - start.y], [dx, dy]];
   const xs = points.map((p) => p[0]);
   const ys = points.map((p) => p[1]);
+  const binding = (e: ArrowEnd) => ({ elementId: e.elementId, focus: 0, gap: 4, ...(e.fixedPoint ? { fixedPoint: e.fixedPoint } : {}) });
   return {
     ...base(id, "arrow", start.x, start.y, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
-    roundness: { type: 2 },
+    roundness: null,
     points,
     lastCommittedPoint: null,
-    startBinding: { elementId: start.elementId, focus: 0, gap: 4 },
-    endBinding: { elementId: end.elementId, focus: 0, gap: 4 },
+    startBinding: binding(start),
+    endBinding: binding(end),
     startArrowhead: null,
-    endArrowhead: "arrow",
-    elbowed: false,
+    endArrowhead: "triangle",
+    elbowed: underY !== undefined,
+    ...(underY !== undefined ? { fixedSegments: null, startIsSpecial: null, endIsSpecial: null } : {}),
     ...(customData ? { customData } : {}),
   };
 }

@@ -54,13 +54,16 @@ describe("draftKanban", () => {
     expect(scene.appState.currentItemRoughness).toBe(0);
   });
 
-  test("curves an arrow between columns under both cards, with its label in the room left there", () => {
+  test("runs an elbow arrow between columns under both cards, with its label in the room left there", () => {
     const a = find(scene, elementIds.link(0));
     const from = find(scene, elementIds.card("hand-keys"));
     const to = find(scene, elementIds.card("clean-flat"));
     const lowest = Math.max(from.y + from.height, to.y + to.height);
-    expect(a.points).toHaveLength(3);
+    expect(a.elbowed).toBe(true);
+    expect(a.endArrowhead).toBe("triangle");
+    expect(a.points).toHaveLength(4);
     expect(a.y + a.points![1][1]).toBeGreaterThan(lowest);
+    expect(a.points![1][1]).toBe(a.points![2][1]);
     const label = find(scene, elementIds.linkLabel(0));
     expect(label.y).toBeGreaterThan(lowest);
     expect(label.x).toBeLessThan(from.x);
