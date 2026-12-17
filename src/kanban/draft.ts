@@ -73,7 +73,7 @@ export type E39gData =
   | { kind: "lane-divider" }
   | { kind: "card"; id: string; data?: Record<string, unknown> }
   | { kind: "link" }
-  | { kind: "note" };
+  | { kind: "note"; near?: string };
 
 const tag = (data: E39gData) => ({ e39g: data });
 
@@ -209,7 +209,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
             color: NOTE_INK,
             originalText: note.text,
             font,
-            customData: tag({ kind: "note" }),
+            customData: tag({ kind: "note", near: card.id }),
           });
           n.frameId = frameId;
           elements.push(n);

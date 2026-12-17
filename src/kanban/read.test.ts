@@ -180,6 +180,25 @@ describe("arrows and notes", () => {
     expect(changes).toContainEqual({ type: "note-added", text: "Needs a ladder", near: "clean-flat" });
     expect(changes).toContainEqual({ type: "note-added", text: "Celebrate after" });
   });
+
+  test("a note on a card with an arrow to another column stays on that card", () => {
+    const board = parseKanbanBoard({
+      template: "kanban",
+      title: "Notes and arrows",
+      columns: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+      ],
+      cards: [
+        { id: "x", column: "a", text: "X" },
+        { id: "y", column: "a", text: "Y" },
+        { id: "z", column: "b", text: "Z" },
+      ],
+      links: [{ from: "x", to: "z" }],
+      notes: [{ text: "why x", near: "x" }],
+    });
+    expect(changesOf(draftKanban(board), board).changes).toEqual([]);
+  });
 });
 
 describe("columns", () => {

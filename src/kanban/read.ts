@@ -282,6 +282,12 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
     used.add(n);
     let near: string | undefined;
     let best: number = LAYOUT.noteDistance;
+    // A note e39g drew stays with its card while it's still close enough to count as a note on it,
+    // even if another card is nearer: the room left for an arrow can put the next card closer.
+    const tagged = e39g(n);
+    const ownId = tagged?.kind === "note" ? tagged.near : undefined;
+    const own = ownId ? cardEls.find((el) => cardOf.get(el.id) === ownId) : undefined;
+    if (ownId && own && boxDistance(n, own) <= LAYOUT.noteDistance) return { text: textOf(n), near: ownId };
     for (const el of cardEls) {
       const d = boxDistance(n, el);
       if (d <= best) {
