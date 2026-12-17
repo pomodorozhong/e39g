@@ -4,8 +4,8 @@ import "@excalidraw/excalidraw/index.css";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { tagNewElements } from "../../kanban/ids.js";
+import { Saver, type Status } from "./saver.js";
 
-type Status = { kind: "loading" | "saved" | "saving" | "unsaved" } | { kind: "error"; message: string };
 type Scene = { elements: readonly unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> };
 
 const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
@@ -16,12 +16,6 @@ function App() {
   const [name, setName] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const version = useRef<string | null>(null);
-  const lastSaved = useRef<string>("");
-  const timer = useRef<number | undefined>(undefined);
-  const pending = useRef<string | null>(null);
-  const saving = useRef(false);
-  /** An edit is waiting for the save delay to pass. */
-  const waiting = useRef(false);
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
@@ -41,44 +35,33 @@ function App() {
     if (name) document.title = `${name} - e39g`;
   }, [name]);
 
-  const flush = useCallback(async () => {
-    if (saving.current || pending.current === null) return;
-    const body = pending.current;
-    pending.current = null;
-    saving.current = true;
-    setStatus({ kind: "saving" });
-    try {
-      const res = await fetch("/api/scene", {
-        method: "PUT",
-        headers: { "x-e39g-token": token, "content-type": "application/json", ...(version.current ? { "if-match": version.current } : {}) },
-        body,
-      });
-      if (res.status === 409) throw new Error("The file changed on disk. Reload the page to load it; your last change here was not saved.");
-      if (!res.ok) throw new Error(await res.text());
-      version.current = res.headers.get("etag");
-      lastSaved.current = body;
-      setStatus(pending.current === null ? { kind: "saved" } : { kind: "unsaved" });
-    } catch (err) {
-      setStatus({ kind: "error", message: (err as Error).message });
-      saving.current = false;
-      return;
-    }
-    saving.current = false;
-    if (pending.current !== null) void flush();
-  }, []);
+  const [saver] = useState(
+    () =>
+      new Saver({
+        delay: SAVE_DELAY,
+        onStatus: setStatus,
+        async write(body) {
+          const res = await fetch("/api/scene", {
+            method: "PUT",
+            headers: { "x-e39g-token": token, "content-type": "application/json", ...(version.current ? { "if-match": version.current } : {}) },
+            body,
+          });
+          if (res.status === 409) throw new Error("The file changed on disk. Reload the page to load it; your last change here was not saved.");
+          if (!res.ok) throw new Error(await res.text());
+          version.current = res.headers.get("etag");
+        },
+      }),
+  );
 
   const onChange = useCallback(
     (elements: readonly any[], appState: any, files: any) => {
       if (!initial) return;
-      if (!lastSaved.current) {
+      if (!saver.hasBaseline) {
         // The first change event fires on load, before any edit: it is the baseline.
-        lastSaved.current = serializeAsJSON(elements, appState, files, "local");
+        saver.baseline(serializeAsJSON(elements, appState, files, "local"));
         return;
       }
-      window.clearTimeout(timer.current);
-      waiting.current = true;
-      timer.current = window.setTimeout(() => {
-        waiting.current = false;
+      saver.change(() => {
         // Give cards and columns the person added their board ids now, so they keep them when
         // their words change or they move. Words still being typed wait for the next save.
         const editing = new Set<string>();
@@ -89,24 +72,20 @@ function App() {
           api.current?.updateScene({ elements: tagged, captureUpdate: CaptureUpdateAction.NEVER });
           elements = tagged;
         }
-        const body = serializeAsJSON(elements, appState, files, "local");
-        if (body === lastSaved.current) return;
-        pending.current = body;
-        setStatus((s) => (s.kind === "error" ? s : { kind: "unsaved" }));
-        void flush();
-      }, SAVE_DELAY);
+        return serializeAsJSON(elements, appState, files, "local");
+      });
     },
-    [initial, flush],
+    [initial, saver],
   );
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       // Ask before closing while an edit is still waiting to be saved, or being saved.
-      if (waiting.current || pending.current !== null || saving.current) e.preventDefault();
+      if (saver.hasUnsavedWork()) e.preventDefault();
     };
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
-  }, []);
+  }, [saver]);
 
   // Show the whole board when it opens: zoom out if it doesn't fit, but never zoom in past 100%.
   const fitOnce = useRef(false);
