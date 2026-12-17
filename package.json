@@ -4,7 +4,7 @@
   "description": "Excalidraw boards an agent drafts, you rearrange, and the agent reads back.",
   "license": "MIT",
   "type": "module",
-  "private": "false",
+  "private": false,
   "dependencies": {
     "zod": "^4.6.7"
   },
