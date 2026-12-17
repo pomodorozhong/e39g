@@ -131,7 +131,17 @@ async function cmdOpen(args: string[]) {
   const [file] = positionals;
   if (!file) throw new UsageError("Name the drawing: e39g open <drawing.excalidraw>");
   if (!(await exists(file))) throw new UsageError(`${file} doesn't exist. Make it with e39g draft first.`);
-  const server = await startEditor({ file, port: values.port ? Number(values.port) : undefined });
+  const port = values.port === undefined ? undefined : Number(values.port);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 1 && port <= 65535))
+    throw new UsageError(`--port must be a whole number from 1 to 65535, not "${values.port}".`);
+  let server: Awaited<ReturnType<typeof startEditor>>;
+  try {
+    server = await startEditor({ file, port });
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "EADDRINUSE")
+      throw new UsageError(`Port ${port} is already in use. Pick another with --port, or leave it out to use a free one.`);
+    throw err;
+  }
   console.log(`Editing ${file} at ${server.url}\nChanges save to the file as you go. Press Ctrl+C to stop.`);
   if (!values["no-browser"]) openBrowser(server.url);
   await new Promise<void>((done) =>

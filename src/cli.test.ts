@@ -1,5 +1,7 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { main } from "./cli.js";
@@ -76,4 +78,21 @@ test("a bad board file gives a readable error", async () => {
 test("unknown commands show the help", async () => {
   expect(await main(["fly"])).toBe(2);
   expect(err.join()).toContain("Usage:");
+});
+
+test("open explains a bad or busy port instead of crashing", async () => {
+  const board = join(dir, "week.json");
+  expect(await main(["new", "kanban", board])).toBe(0);
+  expect(await main(["draft", board])).toBe(0);
+  const drawing = join(dir, "week.excalidraw");
+  expect(await main(["open", drawing, "--port", "abc", "--no-browser"])).toBe(2);
+  expect(err.join("\n")).toContain('--port must be a whole number from 1 to 65535, not "abc".');
+
+  const busy = createServer();
+  await new Promise<void>((ok) => busy.listen(0, "127.0.0.1", ok));
+  const port = (busy.address() as AddressInfo).port;
+  err = [];
+  expect(await main(["open", drawing, "--port", String(port), "--no-browser"])).toBe(2);
+  expect(err.join("\n")).toContain(`Port ${port} is already in use.`);
+  await new Promise<void>((ok) => busy.close(() => ok()));
 });
