@@ -216,9 +216,17 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
     if (data) card.data = data;
     raw.push({ card, el: shape, columnIndex, laneIndex });
   }
+  // A card's data is the agent's, not the drawing's: when the board file has the card, its data wins,
+  // so data added to the board file since the drawing was drafted isn't dropped.
+  const prevCards = new Map(previous?.cards.map((c) => [c.id, c]));
   for (const r of raw) {
     if (!r.card.id) r.card.id = uniqueId(slug(r.card.text, "card"), cardIds);
     cardOf.set(r.el.id, r.card.id);
+    const before = prevCards.get(r.card.id);
+    if (before) {
+      if (before.data) r.card.data = before.data;
+      else delete r.card.data;
+    }
   }
   raw.sort(
     (a, b) =>

@@ -149,6 +149,22 @@ describe("cards", () => {
     expect(changes).toContainEqual(expect.objectContaining({ type: "card-added", card: "pack-the-books", column: "tue" }));
     expect(board.cards.find((c) => c.id === "pack-books")).toMatchObject({ column: "mon", data: { boxes: 4 } });
   });
+
+  test("data the agent adds to the board file after drafting is kept, for drafted and added cards alike", () => {
+    const scene = draftCopy();
+    scene.elements.push(...personCard("abc", "Buy tape", COLUMN_STEP + 20, 300, elementIds.column("tue")));
+    const { board } = changesOf(scene);
+    for (const card of board.cards) {
+      if (card.id === "buy-tape") card.data = { issue: 42 };
+      if (card.id === "book-van") card.data = { issue: 7 };
+      if (card.id === "pack-books") delete card.data;
+    }
+    const again = changesOf(scene, board);
+    expect(again.changes).toEqual([]);
+    expect(again.board.cards.find((c) => c.id === "buy-tape")?.data).toEqual({ issue: 42 });
+    expect(again.board.cards.find((c) => c.id === "book-van")?.data).toEqual({ issue: 7 });
+    expect(again.board.cards.find((c) => c.id === "pack-books")?.data).toBeUndefined();
+  });
 });
 
 describe("arrows and notes", () => {
