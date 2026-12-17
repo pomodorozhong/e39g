@@ -46,18 +46,22 @@ const PAPER = "#fdfcf8";
 const NOTE_INK = "#868e96";
 const LANE_LINE = "#343a40";
 
-/** The ids e39g gives the elements it draws, so they can be found again. */
+/**
+ * The ids e39g gives the elements it draws, so they can be found again. Board ids can't contain ":",
+ * so "e39g:<kind>:<id>" never collides, unlike ids such as "e39g-card-<id>-text" did for a card
+ * whose id ends in "-text".
+ */
 export const elementIds = {
-  title: "e39g-title",
-  column: (id: string) => `e39g-column-${id}`,
-  lane: (id: string) => `e39g-lane-${id}`,
-  laneLabel: (id: string) => `e39g-lane-${id}-label`,
-  laneDivider: (id: string) => `e39g-lane-${id}-divider`,
-  card: (id: string) => `e39g-card-${id}`,
-  cardText: (id: string) => `e39g-card-${id}-text`,
-  link: (i: number) => `e39g-link-${i}`,
-  linkLabel: (i: number) => `e39g-link-${i}-label`,
-  note: (i: number) => `e39g-note-${i}`,
+  title: "e39g:title",
+  column: (id: string) => `e39g:column:${id}`,
+  lane: (id: string) => `e39g:lane:${id}`,
+  laneLabel: (id: string) => `e39g:lane-label:${id}`,
+  laneDivider: (id: string) => `e39g:lane-divider:${id}`,
+  card: (id: string) => `e39g:card:${id}`,
+  cardText: (id: string) => `e39g:card-text:${id}`,
+  link: (i: number) => `e39g:link:${i}`,
+  linkLabel: (i: number) => `e39g:link-label:${i}`,
+  note: (i: number) => `e39g:note:${i}`,
 };
 
 /** Data e39g keeps on each element it draws, under customData.e39g. */

@@ -126,6 +126,27 @@ describe("in Excalidraw itself", () => {
     expect(arrow.startBinding.elementId).toBe(elementIds.card("hand-keys"));
   });
 
+  test("gives every element its own id, even for board ids that look like each other's suffixes", () => {
+    const scene = draftKanban({
+      template: "kanban",
+      title: "Lookalikes",
+      columns: [{ id: "todo", label: "To do" }],
+      lanes: [
+        { id: "x", label: "X" },
+        { id: "x-label", label: "X label" },
+        { id: "x-divider", label: "X divider" },
+      ],
+      cards: [
+        { id: "alt", column: "todo", lane: "x", text: "Alt" },
+        { id: "alt-text", column: "todo", lane: "x", text: "Alt text" },
+      ],
+    });
+    const ids = scene.elements.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const restored = excalidraw.restoreElements(scene.elements as any, null) as any[];
+    expect(restored.map((e) => e.id)).toEqual(ids);
+  });
+
   test("survives being saved again by Excalidraw", () => {
     const scene = draftKanban(sampleBoard());
     const restored = excalidraw.restoreElements(scene.elements as any, null);
