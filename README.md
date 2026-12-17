@@ -77,7 +77,7 @@ Each card has an optional `data` object for your own fields, such as an issue nu
 | Rename a column's frame | The column was renamed |
 | Add a frame | A new column |
 
-When the editor saves, it gives each card and column you added its id, made from its words or name, and stores it in the drawing. From then on, rewording or moving that card reads as an edit or a move, not as one card removed and another added. A drawing edited elsewhere, such as on excalidraw.com, gets these ids from `e39g read` instead, which can't keep them across rewording.
+When the editor saves, it gives each card and column you added its id, made from its words or name, and stores it in the drawing. From then on, rewording or moving that card reads as an edit or a move, not as one card removed and another added. Only e39g's own editor does this; see [Other editors](#other-editors).
 
 Anything else, such as a sketch, a line, or a shape with no words, is ignored and counted in a warning. When e39g has to guess, such as for a card left between two columns or an arrow with a loose end, it says so in a warning.
 
@@ -85,7 +85,11 @@ Anything else, such as a sketch, a line, or a shape with no words, is ignored an
 
 `e39g open` serves Excalidraw from your own machine and saves your changes straight back to the file. It listens on `127.0.0.1` only, its link carries a random token that reading or saving the drawing needs, and it reads and writes only the file you opened. If the file changes on disk while the editor is open, it stops saving and asks you to reload, rather than overwriting the newer file.
 
-You don't have to use it. excalidraw.com, the VS Code Excalidraw extension, and the Obsidian Excalidraw plugin are built on the same Excalidraw library, so they should keep `customData` and frames too, though e39g's tests only cover its own editor. Save back to the same path and run `e39g read`, and if it reports changes you didn't make, use `e39g open` instead.
+### Other editors
+
+You don't have to use `e39g open`. excalidraw.com, the VS Code Excalidraw extension, and the Obsidian Excalidraw plugin are built on the same Excalidraw library, so they should keep `customData` and frames too, though e39g's tests only cover its own editor. Save back to the same path and run `e39g read`, and if it reports changes you didn't make, use `e39g open` instead.
+
+One thing works only in e39g's editor: giving cards and columns you add their ids. Added in another editor, a card has no id in the drawing, so `e39g read` makes one from its words each time it reads. If you add a card there and later reword it, `e39g read` reports the old card removed and a new one added, rather than an edit, and any data the agent gave the card is lost. The same goes for a column you add and then rename. Cards that e39g drafted keep their ids in any editor.
 
 ## For agents
 
