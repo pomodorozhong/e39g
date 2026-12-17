@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/dependencies.json",
+  "template": "dependencies",
+  "title": "Recipe app launch",
+  "groups": {
+    "owner": [
+      { "id": "you", "label": "You" },
+      { "id": "agent", "label": "Agents" }
+    ],
+    "pr": [
+      { "id": "search", "label": "Search PR" },
+      { "id": "store", "label": "Store page PR" }
+    ]
+  },
+  "lanes": "owner",
+  "tasks": [
+    { "id": "pick-name", "groups": { "owner": "you" }, "text": "Pick the app's name", "status": "done", "blocks": ["store-copy"] },
+    { "id": "index-recipes", "groups": { "owner": "agent", "pr": "search" }, "text": "Index the recipes", "status": "doing", "blocks": ["try-search"] },
+    { "id": "try-search", "groups": { "owner": "you" }, "text": "Try search on ten recipes", "blocks": ["search-ui"] },
+    { "id": "search-ui", "groups": { "owner": "agent", "pr": "search" }, "text": "Build the search box", "blocks": ["submit"] },
+    { "id": "store-copy", "groups": { "owner": "agent", "pr": "store" }, "text": "Write the store page", "blocks": ["screenshots", "submit"] },
+    { "id": "screenshots", "groups": { "owner": "agent", "pr": "store" }, "text": "Take the screenshots", "blocks": ["submit"] },
+    { "id": "test-photos", "groups": { "owner": "you" }, "text": "Test photo upload on a phone" },
+    { "id": "submit", "groups": { "owner": "you" }, "text": "Submit for review" }
+  ],
+  "notes": [
+    { "near": "try-search", "text": "20 min" },
+    { "near": "index-recipes", "text": "Halfway" }
+  ]
+}
