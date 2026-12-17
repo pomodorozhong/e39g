@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string",
+      "const": "kanban"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The board's title, shown above it."
+    },
+    "font": {
+      "description": "The font for all text: \"normal\" (Nunito, the default), \"hand-drawn\" (Excalifont) or \"code\" (Comic Shanns).",
+      "type": "string",
+      "enum": [
+        "normal",
+        "hand-drawn",
+        "code"
+      ]
+    },
+    "columns": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The column's name, shown on top of its frame."
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The columns, left to right."
+    },
+    "lanes": {
+      "description": "Optional swimlanes, top to bottom.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The lane's name, shown to the left of its band."
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cards": {
+      "default": [],
+      "description": "The cards. Within one column and lane, they are drawn top to bottom in this order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "column": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The id of the column the card is in."
+          },
+          "lane": {
+            "description": "The id of the lane the card is in. Required when the board has lanes.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the card says."
+          },
+          "color": {
+            "description": "The card's colour. Leave it out for grey, the default; use another only to make a card stand out, such as \"red\" for high priority.",
+            "type": "string",
+            "enum": [
+              "grey",
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "blue",
+              "purple"
+            ]
+          },
+          "data": {
+            "description": "Your own fields, such as an issue number. e39g keeps them on the card and never reads them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "column",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "description": "Arrows between cards.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The id of the card the arrow starts at."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The id of the card the arrow points to."
+          },
+          "label": {
+            "description": "Words on the arrow, such as \"waits on\".",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "description": "Free text on the board, outside any card.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The note's words."
+          },
+          "near": {
+            "description": "The id of the card the note sits next to. Left out, the note sits under the board.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "template",
+    "title",
+    "columns"
+  ],
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/kanban.json",
+  "title": "e39g kanban board"
+}

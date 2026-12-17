@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/kanban.json",
+  "template": "kanban",
+  "title": "Week of the move",
+  "columns": [
+    { "id": "mon", "label": "Mon" },
+    { "id": "tue", "label": "Tue" },
+    { "id": "wed", "label": "Wed" }
+  ],
+  "lanes": [
+    { "id": "home", "label": "Home" },
+    { "id": "work", "label": "Work" }
+  ],
+  "cards": [
+    { "id": "pack-books", "column": "mon", "lane": "home", "text": "Pack the books", "data": { "boxes": 4 } },
+    { "id": "book-van", "column": "mon", "lane": "home", "text": "Book the van" },
+    { "id": "send-report", "column": "mon", "lane": "work", "text": "Send the monthly report" },
+    { "id": "clean-flat", "column": "tue", "lane": "home", "text": "Clean the old flat before the inspection on Thursday" },
+    { "id": "hand-keys", "column": "wed", "lane": "home", "text": "Hand over the keys" }
+  ],
+  "links": [{ "from": "clean-flat", "to": "hand-keys", "label": "then" }]
+}

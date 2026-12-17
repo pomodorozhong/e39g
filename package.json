@@ -1,8 +1,49 @@
 {
   "name": "e39g",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Excalidraw boards an agent drafts, you rearrange, and the agent reads back.",
   "license": "MIT",
   "type": "module",
-  "private": true
+  "private": false,
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@excalidraw/excalidraw": "^0.18.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "bin": {
+    "e39g": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "skills",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pomodorozhong/e39g.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && vite build && node scripts/copy-fonts.mjs",
+    "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.app.json",
+    "test": "vitest run",
+    "schema": "tsx scripts/write-schema.ts",
+    "check": "npm run typecheck && npm test && npm run schema -- --check",
+    "prepare": "npm run build"
+  }
 }

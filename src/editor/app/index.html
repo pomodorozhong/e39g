@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>e39g editor</title>
+    <style>
+      html, body, #root { height: 100%; margin: 0; }
+      .e39g-status { font: 13px system-ui, sans-serif; padding: 6px 10px; border-radius: 6px; background: #f1f3f5; color: #1e1e1e; white-space: nowrap; }
+      .e39g-status.error { background: #ffe3e3; color: #c92a2a; }
+      .e39g-message { font: 16px system-ui, sans-serif; padding: 24px; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Load fonts from this server (see scripts/copy-fonts.mjs), not a CDN.
+      window.EXCALIDRAW_ASSET_PATH = location.origin + "/";
+    </script>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

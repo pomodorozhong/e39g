@@ -1,0 +1,195 @@
+import { spawn } from "node:child_process";
+import { access, readFile, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { startEditor } from "./editor/server.js";
+import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
+import { draftKanban } from "./kanban/draft.js";
+import { describeChange, readKanban } from "./kanban/read.js";
+import { BoardFileError, kanbanJsonSchema, parseKanbanBoard, type KanbanBoard } from "./kanban/schema.js";
+
+const HELP = `e39g: excalidraw but made for agent assisted thinking
+
+Usage:
+  e39g new kanban <board.json> [--title <title>]
+      Write a starter kanban board file.
+  e39g draft <board.json> [-o <drawing.excalidraw>] [--force]
+      Draw the board file as an Excalidraw drawing (next to it by default).
+  e39g open <drawing.excalidraw> [--port <n>] [--no-browser]
+      Edit the drawing in a local editor that saves back to the file.
+  e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
+      Read the drawing back into its board file and list what changed.
+  e39g schema
+      Print the JSON schema for kanban board files.
+`;
+
+class UsageError extends Error {}
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+const sibling = (path: string, ext: string) => join(dirname(path), `${basename(path, extname(path))}${ext}`);
+
+async function readJson(path: string): Promise<unknown> {
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch {
+    throw new UsageError(`Can't read ${path}.`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new BoardFileError(`${path} is not valid JSON: ${(err as Error).message}`);
+  }
+}
+
+async function loadBoard(path: string): Promise<KanbanBoard> {
+  const value = await readJson(path);
+  try {
+    return parseKanbanBoard(value);
+  } catch (err) {
+    if (err instanceof BoardFileError) throw new BoardFileError(`${path}: ${err.message}`);
+    throw err;
+  }
+}
+
+async function cmdNew(args: string[]) {
+  const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { title: { type: "string" }, force: { type: "boolean" } } });
+  const [template, file] = positionals;
+  if (template !== "kanban") throw new UsageError('The only template so far is "kanban": e39g new kanban <board.json>');
+  if (!file) throw new UsageError("Name the board file to write: e39g new kanban <board.json>");
+  if (!values.force && (await exists(file))) throw new UsageError(`${file} already exists. Pass --force to replace it.`);
+  await writeFile(file, formatKanbanBoard(starterKanbanBoard(values.title)));
+  console.log(`Wrote ${file}. Next: e39g draft ${file}`);
+}
+
+async function cmdDraft(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { out: { type: "string", short: "o" }, force: { type: "boolean" } },
+  });
+  const [file] = positionals;
+  if (!file) throw new UsageError("Name the board file: e39g draft <board.json>");
+  const board = await loadBoard(file);
+  const out = values.out ?? sibling(file, ".excalidraw");
+  if (!values.force && (await exists(out)))
+    throw new UsageError(`${out} already exists and may hold edits. Run e39g read on it first, or pass --force to draw over it.`);
+  await writeFile(out, `${JSON.stringify(draftKanban(board), null, 2)}\n`);
+  console.log(`Wrote ${out}. Next: e39g open ${out}`);
+}
+
+async function cmdRead(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { board: { type: "string" }, "dry-run": { type: "boolean" }, json: { type: "boolean" } },
+  });
+  const [file] = positionals;
+  if (!file) throw new UsageError("Name the drawing: e39g read <drawing.excalidraw>");
+  const boardFile = values.board ?? sibling(file, ".json");
+  const previous = (await exists(boardFile)) ? await loadBoard(boardFile) : undefined;
+  const result = readKanban(await readJson(file), previous);
+  const board = parseKanbanBoard(result.board);
+  if (!values["dry-run"]) await writeFile(boardFile, formatKanbanBoard(board));
+
+  if (values.json) {
+    console.log(JSON.stringify({ boardFile, written: !values["dry-run"], ...result, board }, null, 2));
+    return;
+  }
+  const lines: string[] = [];
+  if (result.changes === null) lines.push(`No board file to compare with, so this lists no changes.`);
+  else if (result.changes.length === 0) lines.push("No changes.");
+  else {
+    lines.push("Changes:");
+    for (const c of result.changes) lines.push(`- ${describeChange(c, board, previous)}`);
+  }
+  if (result.warnings.length) {
+    lines.push("", "Warnings:");
+    for (const w of result.warnings) lines.push(`- ${w}`);
+  }
+  lines.push("", values["dry-run"] ? `Dry run: ${boardFile} was not changed.` : `Wrote ${boardFile}.`);
+  console.log(lines.join("\n"));
+}
+
+function openBrowser(url: string) {
+  const [cmd, ...cmdArgs] =
+    process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  spawn(cmd, cmdArgs, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+}
+
+async function cmdOpen(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { port: { type: "string" }, "no-browser": { type: "boolean" } },
+  });
+  const [file] = positionals;
+  if (!file) throw new UsageError("Name the drawing: e39g open <drawing.excalidraw>");
+  if (!(await exists(file))) throw new UsageError(`${file} doesn't exist. Make it with e39g draft first.`);
+  const port = values.port === undefined ? undefined : Number(values.port);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 1 && port <= 65535))
+    throw new UsageError(`--port must be a whole number from 1 to 65535, not "${values.port}".`);
+  let server: Awaited<ReturnType<typeof startEditor>>;
+  try {
+    server = await startEditor({ file, port });
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "EADDRINUSE")
+      throw new UsageError(`Port ${port} is already in use. Pick another with --port, or leave it out to use a free one.`);
+    throw err;
+  }
+  console.log(`Editing ${file} at ${server.url}\nChanges save to the file as you go. Press Ctrl+C to stop.`);
+  if (!values["no-browser"]) openBrowser(server.url);
+  await new Promise<void>((done) =>
+    process.once("SIGINT", () => {
+      void server.close().then(done);
+    }),
+  );
+}
+
+export async function main(argv: string[]): Promise<number> {
+  const [command, ...rest] = argv;
+  try {
+    switch (command) {
+      case "new":
+        await cmdNew(rest);
+        break;
+      case "draft":
+        await cmdDraft(rest);
+        break;
+      case "read":
+        await cmdRead(rest);
+        break;
+      case "open":
+        await cmdOpen(rest);
+        break;
+      case "schema":
+        console.log(JSON.stringify(kanbanJsonSchema(), null, 2));
+        break;
+      case undefined:
+      case "help":
+      case "--help":
+      case "-h":
+        console.log(HELP);
+        break;
+      default:
+        throw new UsageError(`Unknown command "${command}".\n\n${HELP}`);
+    }
+    return 0;
+  } catch (err) {
+    if (err instanceof UsageError || err instanceof BoardFileError) {
+      console.error(err.message);
+      return err instanceof UsageError ? 2 : 1;
+    }
+    if (err instanceof Error && "code" in err && err.code?.toString().startsWith("ERR_PARSE_ARGS")) {
+      console.error(err.message);
+      return 2;
+    }
+    throw err;
+  }
+}
+
