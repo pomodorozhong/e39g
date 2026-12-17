@@ -34,13 +34,13 @@ export const LAYOUT = {
 const CARD_WIDTH = LAYOUT.columnWidth - 2 * LAYOUT.padding;
 /** Sticky-note fills, from Excalidraw's own palette so its colour picker shows them. */
 export const CARD_FILLS: Record<CardColor, string> = {
-  yellow: "#ffec99",
+  grey: "#ced4da",
   red: "#ffc9c9",
   orange: "#ffd8a8",
+  yellow: "#ffec99",
   green: "#b2f2bb",
   blue: "#a5d8ff",
   purple: "#d0bfff",
-  grey: "#e9ecef",
 };
 const PAPER = "#fdfcf8";
 const NOTE_INK = "#868e96";
@@ -182,7 +182,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
       for (const placed of cells.get(cellKey(column.id, lane?.id)) ?? []) {
         const { card } = placed;
         const box = rectangle(elementIds.card(card.id), x + padding, y, CARD_WIDTH, placed.height, {
-          fill: CARD_FILLS[card.color ?? "yellow"],
+          fill: CARD_FILLS[card.color ?? "grey"],
           stroke: "transparent",
           customData: tag(card.data ? { kind: "card", id: card.id, data: card.data } : { kind: "card", id: card.id }),
         });
@@ -261,7 +261,7 @@ export function draftKanban(board: KanbanBoard): ExScene {
 
   return scene(elements, font, {
     viewBackgroundColor: PAPER,
-    currentItemBackgroundColor: CARD_FILLS.yellow,
+    currentItemBackgroundColor: CARD_FILLS.grey,
     currentItemFillStyle: "solid",
     currentItemRoundness: "sharp",
   });

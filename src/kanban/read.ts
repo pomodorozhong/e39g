@@ -33,7 +33,7 @@ export interface ReadResult {
 
 const SHAPES = new Set(["rectangle", "ellipse", "diamond"]);
 
-/** The card colour nearest a shape's fill. No fill counts as the default, yellow. */
+/** The card colour nearest a shape's fill. No fill counts as the default, grey. */
 function colorOf(shape: ExElement): CardColor {
   const fill = String(shape.backgroundColor ?? "transparent").toLowerCase();
   const rgb = (hex: string) => {
@@ -43,8 +43,8 @@ function colorOf(shape: ExElement): CardColor {
     return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
   };
   const target = rgb(fill);
-  if (!target) return "yellow";
-  let best: CardColor = "yellow";
+  if (!target) return "grey";
+  let best: CardColor = "grey";
   let bestDistance = Infinity;
   for (const name of CARD_COLORS) {
     const [r, g, b] = rgb(CARD_FILLS[name])!;
@@ -234,7 +234,7 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
     const card: KanbanCard = { id, column: columns[columnIndex].id, text: words };
     if (lanes.length) card.lane = lanes[laneIndex].id;
     const color = colorOf(shape);
-    if (color !== "yellow") card.color = color;
+    if (color !== "grey") card.color = color;
     if (data) card.data = data;
     raw.push({ card, el: shape, columnIndex, laneIndex });
   }
@@ -345,8 +345,8 @@ export function diffKanban(before: KanbanBoard, after: KanbanBoard): Change[] {
     }
     if (b.column !== c.column || b.lane !== c.lane) changes.push({ type: "card-moved", card: c.id, text: c.text, from: where(b), to: where(c) });
     if (b.text !== c.text) changes.push({ type: "card-edited", card: c.id, from: b.text, to: c.text });
-    if ((b.color ?? "yellow") !== (c.color ?? "yellow"))
-      changes.push({ type: "card-recolored", card: c.id, text: c.text, from: b.color ?? "yellow", to: c.color ?? "yellow" });
+    if ((b.color ?? "grey") !== (c.color ?? "grey"))
+      changes.push({ type: "card-recolored", card: c.id, text: c.text, from: b.color ?? "grey", to: c.color ?? "grey" });
   }
   for (const c of before.cards) if (!afterCards.has(c.id)) changes.push({ type: "card-removed", card: c.id, text: c.text });
 

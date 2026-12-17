@@ -23,8 +23,8 @@ const lane = z
   })
   .strict();
 
-/** Card colours, named after their sticky-note fills. Yellow is the default. */
-export const CARD_COLORS = ["yellow", "red", "orange", "green", "blue", "purple", "grey"] as const;
+/** Card colours, named after their sticky-note fills. Grey is the default. */
+export const CARD_COLORS = ["grey", "red", "orange", "yellow", "green", "blue", "purple"] as const;
 export type CardColor = (typeof CARD_COLORS)[number];
 
 const card = z
@@ -36,7 +36,7 @@ const card = z
     color: z
       .enum(CARD_COLORS)
       .optional()
-      .describe('The card\'s colour. Leave it out for yellow, the default; use another only to make a card stand out, such as "red" for high priority.'),
+      .describe('The card\'s colour. Leave it out for grey, the default; use another only to make a card stand out, such as "red" for high priority.'),
     data: z
       .record(z.string(), z.unknown())
       .optional()

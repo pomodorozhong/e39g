@@ -100,16 +100,16 @@
             "description": "What the card says."
           },
           "color": {
-            "description": "The card's colour. Leave it out for yellow, the default; use another only to make a card stand out, such as \"red\" for high priority.",
+            "description": "The card's colour. Leave it out for grey, the default; use another only to make a card stand out, such as \"red\" for high priority.",
             "type": "string",
             "enum": [
-              "yellow",
+              "grey",
               "red",
               "orange",
+              "yellow",
               "green",
               "blue",
-              "purple",
-              "grey"
+              "purple"
             ]
           },
           "data": {

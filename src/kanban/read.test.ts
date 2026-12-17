@@ -107,11 +107,11 @@ describe("cards", () => {
     find(scene, elementIds.card("book-van")).backgroundColor = "#ffa8a8";
     const { board, changes } = changesOf(scene);
     expect(board.cards.find((c) => c.id === "book-van")?.color).toBe("red");
-    expect(changes).toEqual([{ type: "card-recolored", card: "book-van", text: "Book the van", from: "yellow", to: "red" }]);
-    expect(describeChange(changes[0], board)).toBe('Made "Book the van" red (it was yellow).');
+    expect(changes).toEqual([{ type: "card-recolored", card: "book-van", text: "Book the van", from: "grey", to: "red" }]);
+    expect(describeChange(changes[0], board)).toBe('Made "Book the van" red (it was grey).');
   });
 
-  test("a card with no fill is yellow", () => {
+  test("a card with no fill is grey", () => {
     const scene = draftCopy();
     find(scene, elementIds.card("book-van")).backgroundColor = "transparent";
     expect(changesOf(scene).changes).toEqual([]);

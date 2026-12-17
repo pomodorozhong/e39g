@@ -54,7 +54,7 @@ Wrote week.json.
 
 Only `kanban` so far: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). For examples, see [a plain kanban board](examples/project.json) and [a week plan with lanes and an arrow](examples/week.json). Run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
 
-Boards look like sticky notes on paper: cards are square yellow notes with no outline, and a dashed line separates lanes. To make a card stand out, give it a `"color"`: `"red"` (such as for high priority), `"orange"`, `"green"`, `"blue"`, `"purple"` or `"grey"`. Leave it out for yellow, and keep most cards yellow so the coloured ones mean something.
+Boards look like sticky notes on paper: cards are square grey notes with no outline, and a dashed line separates lanes. To make a card stand out, give it a `"color"`: `"red"` (such as for high priority), `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"`. Leave it out for grey, and keep most cards grey so the coloured ones mean something.
 
 Text is drawn in Nunito, Excalidraw's "normal" font. To use another of the fonts Excalidraw's font picker shows first, set `"font"` in the board file to `"hand-drawn"` (Excalifont) or `"code"` (Comic Shanns). New text typed in the editor starts in the same font. Boxes and arrows are drawn with clean lines rather than hand-drawn ones, and so are new shapes drawn in the editor.
 

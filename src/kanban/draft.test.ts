@@ -67,8 +67,8 @@ describe("draftKanban", () => {
     expect(label.x + label.width).toBeGreaterThan(to.x + to.width);
   });
 
-  test("draws cards as yellow sticky notes unless the board file gives a colour", () => {
-    expect(find(scene, elementIds.card("book-van")).backgroundColor).toBe("#ffec99");
+  test("draws cards as grey sticky notes unless the board file gives a colour", () => {
+    expect(find(scene, elementIds.card("book-van")).backgroundColor).toBe("#ced4da");
     expect(find(scene, elementIds.card("book-van")).strokeColor).toBe("transparent");
     const board = sampleBoard();
     board.cards[1].color = "red";
