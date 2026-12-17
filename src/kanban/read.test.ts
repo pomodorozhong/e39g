@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { rectangle, text } from "../excalidraw/elements.js";
 import { draftKanban, elementIds } from "./draft.js";
 import { dragCard, draftCopy, find, remove, sampleBoard } from "./fixtures.js";
+import { shapeCode } from "./ids.js";
 import { describeChange, readKanban, type Change } from "./read.js";
 import { BoardFileError, parseKanbanBoard } from "./schema.js";
 
@@ -121,8 +122,9 @@ describe("cards", () => {
     const scene = draftCopy();
     scene.elements.push(...personCard("abc", "Buy tape", COLUMN_STEP + 20, 300, elementIds.column("tue")));
     const { board, changes } = changesOf(scene);
-    expect(changes).toContainEqual({ type: "card-added", card: "buy-tape", text: "Buy tape", column: "tue", lane: "work" });
-    expect(board.cards.find((c) => c.id === "buy-tape")).toEqual({ id: "buy-tape", column: "tue", lane: "work", text: "Buy tape" });
+    const id = `buy-tape-${shapeCode("abc")}`;
+    expect(changes).toContainEqual({ type: "card-added", card: id, text: "Buy tape", column: "tue", lane: "work" });
+    expect(board.cards.find((c) => c.id === id)).toEqual({ id, column: "tue", lane: "work", text: "Buy tape" });
   });
 
   test("a deleted card is removed, and so are its arrows", () => {
@@ -146,7 +148,7 @@ describe("cards", () => {
     copyText.x += COLUMN_STEP;
     scene.elements.push(copy, copyText);
     const { board, changes } = changesOf(scene);
-    expect(changes).toContainEqual(expect.objectContaining({ type: "card-added", card: "pack-the-books", column: "tue" }));
+    expect(changes).toContainEqual(expect.objectContaining({ type: "card-added", card: `pack-the-books-${shapeCode("copy1")}`, column: "tue" }));
     expect(board.cards.find((c) => c.id === "pack-books")).toMatchObject({ column: "mon", data: { boxes: 4 } });
   });
 
@@ -155,13 +157,13 @@ describe("cards", () => {
     scene.elements.push(...personCard("abc", "Buy tape", COLUMN_STEP + 20, 300, elementIds.column("tue")));
     const { board } = changesOf(scene);
     for (const card of board.cards) {
-      if (card.id === "buy-tape") card.data = { issue: 42 };
+      if (card.id === `buy-tape-${shapeCode("abc")}`) card.data = { issue: 42 };
       if (card.id === "book-van") card.data = { issue: 7 };
       if (card.id === "pack-books") delete card.data;
     }
     const again = changesOf(scene, board);
     expect(again.changes).toEqual([]);
-    expect(again.board.cards.find((c) => c.id === "buy-tape")?.data).toEqual({ issue: 42 });
+    expect(again.board.cards.find((c) => c.id === `buy-tape-${shapeCode("abc")}`)?.data).toEqual({ issue: 42 });
     expect(again.board.cards.find((c) => c.id === "book-van")?.data).toEqual({ issue: 7 });
     expect(again.board.cards.find((c) => c.id === "pack-books")?.data).toBeUndefined();
   });
@@ -228,8 +230,9 @@ describe("columns", () => {
     const scene = draftCopy();
     scene.elements.push({ ...find(scene, elementIds.column("wed")), id: "f-new", x: 3 * COLUMN_STEP, name: "Thu", customData: undefined });
     const { board, changes } = changesOf(scene);
-    expect(changes).toEqual([{ type: "column-added", column: "thu", label: "Thu" }]);
-    expect(board.columns.map((c) => c.id)).toEqual(["mon", "tue", "wed", "thu"]);
+    const thu = `thu-${shapeCode("f-new")}`;
+    expect(changes).toEqual([{ type: "column-added", column: thu, label: "Thu" }]);
+    expect(board.columns.map((c) => c.id)).toEqual(["mon", "tue", "wed", thu]);
     expect(() => parseKanbanBoard(board)).not.toThrow();
   });
 
@@ -237,8 +240,9 @@ describe("columns", () => {
     const scene = draftCopy();
     scene.elements.push({ ...find(scene, elementIds.column("wed")), id: "f-new", x: -COLUMN_STEP, name: "Wed", customData: undefined });
     const { board, changes } = changesOf(scene);
-    expect(board.columns.map((c) => c.id)).toEqual(["wed-2", "mon", "tue", "wed"]);
-    expect(changes).toContainEqual({ type: "column-added", column: "wed-2", label: "Wed" });
+    const added = `wed-${shapeCode("f-new")}`;
+    expect(board.columns.map((c) => c.id)).toEqual([added, "mon", "tue", "wed"]);
+    expect(changes).toContainEqual({ type: "column-added", column: added, label: "Wed" });
     expect(changes.filter((c) => c.type === "card-moved")).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
 import { elementIds, LAYOUT, type E39gData } from "./draft.js";
-import { slug, uniqueId } from "./ids.js";
+import { addedId } from "./ids.js";
 import { cardColorOf } from "./palette.js";
 import { BoardFileError, type CardColor, type KanbanBoard, type KanbanCard, type KanbanLink, type KanbanNote } from "./schema.js";
 
@@ -88,9 +88,9 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
       columnIds.add(tagged.id);
     }
   }
-  const columns = frames.map((f, i) => {
+  const columns = frames.map((f) => {
     used.add(f);
-    const id = keptColumnId.get(f.id) ?? uniqueId(slug(f.name ?? "", `column-${i + 1}`), columnIds);
+    const id = keptColumnId.get(f.id) ?? addedId(f.name ?? "", "column", f.id, prevColumn.keys(), columnIds);
     columnOf.set(f.id, id);
     const label = (f.name ?? "").trim() || prevColumn.get(id)?.label || id;
     return { id, label };
@@ -208,7 +208,7 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
   // so data added to the board file since the drawing was drafted isn't dropped.
   const prevCards = new Map(previous?.cards.map((c) => [c.id, c]));
   for (const r of raw) {
-    if (!r.card.id) r.card.id = uniqueId(slug(r.card.text, "card"), cardIds);
+    if (!r.card.id) r.card.id = addedId(r.card.text, "card", r.el.id, prevCards.keys(), cardIds);
     cardOf.set(r.el.id, r.card.id);
     const before = prevCards.get(r.card.id);
     if (before) {

@@ -1,9 +1,8 @@
-import { CaptureUpdateAction, Excalidraw, serializeAsJSON } from "@excalidraw/excalidraw";
+import { Excalidraw, serializeAsJSON } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { tagNewElements } from "../../kanban/ids.js";
 import { Saver, type Status } from "./saver.js";
 
 type Scene = { elements: readonly unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> };
@@ -16,7 +15,6 @@ function App() {
   const [name, setName] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const version = useRef<string | null>(null);
-  const api = useRef<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
     fetch("/api/scene", { headers: { "x-e39g-token": token } })
@@ -61,19 +59,7 @@ function App() {
         saver.baseline(serializeAsJSON(elements, appState, files, "local"));
         return;
       }
-      saver.change(() => {
-        // Give cards and columns the person added their board ids now, so they keep them when
-        // their words change or they move. Words still being typed wait for the next save.
-        const editing = new Set<string>();
-        const typing = appState.editingTextElement;
-        if (typing) for (const id of [typing.id, typing.containerId]) if (id) editing.add(id);
-        const tagged = tagNewElements(elements, editing);
-        if (tagged) {
-          api.current?.updateScene({ elements: tagged, captureUpdate: CaptureUpdateAction.NEVER });
-          elements = tagged;
-        }
-        return serializeAsJSON(elements, appState, files, "local");
-      });
+      saver.change(() => serializeAsJSON(elements, appState, files, "local"));
     },
     [initial, saver],
   );
@@ -90,7 +76,6 @@ function App() {
   // Show the whole board when it opens: zoom out if it doesn't fit, but never zoom in past 100%.
   const fitOnce = useRef(false);
   const onApi = useCallback((excalidraw: ExcalidrawImperativeAPI) => {
-    api.current = excalidraw;
     if (fitOnce.current) return;
     fitOnce.current = true;
     requestAnimationFrame(() => {
