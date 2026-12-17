@@ -20,6 +20,8 @@ function App() {
   const timer = useRef<number | undefined>(undefined);
   const pending = useRef<string | null>(null);
   const saving = useRef(false);
+  /** An edit is waiting for the save delay to pass. */
+  const waiting = useRef(false);
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
 
   useEffect(() => {
@@ -74,7 +76,9 @@ function App() {
         return;
       }
       window.clearTimeout(timer.current);
+      waiting.current = true;
       timer.current = window.setTimeout(() => {
+        waiting.current = false;
         // Give cards and columns the person added their board ids now, so they keep them when
         // their words change or they move. Words still being typed wait for the next save.
         const editing = new Set<string>();
@@ -97,7 +101,8 @@ function App() {
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (pending.current !== null || saving.current) e.preventDefault();
+      // Ask before closing while an edit is still waiting to be saved, or being saved.
+      if (waiting.current || pending.current !== null || saving.current) e.preventDefault();
     };
     addEventListener("beforeunload", warn);
     return () => removeEventListener("beforeunload", warn);
