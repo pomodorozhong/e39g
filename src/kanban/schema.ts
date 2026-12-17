@@ -9,17 +9,20 @@ const id = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "use letters, digits, - and _, starting with a letter or digit")
   .describe("A stable id. e39g uses it to match this item on the drawing.");
 
+/** Words shown on the board. Spaces at either end are dropped, since the drawing can't keep them. */
+const words = () => z.string().trim().min(1);
+
 const column = z
   .object({
     id,
-    label: z.string().min(1).describe("The column's name, shown on top of its frame."),
+    label: words().describe("The column's name, shown on top of its frame."),
   })
   .strict();
 
 const lane = z
   .object({
     id,
-    label: z.string().min(1).describe("The lane's name, shown to the left of its band."),
+    label: words().describe("The lane's name, shown to the left of its band."),
   })
   .strict();
 
@@ -32,7 +35,7 @@ const card = z
     id,
     column: id.describe("The id of the column the card is in."),
     lane: id.optional().describe("The id of the lane the card is in. Required when the board has lanes."),
-    text: z.string().min(1).describe("What the card says."),
+    text: words().describe("What the card says."),
     color: z
       .enum(CARD_COLORS)
       .optional()
@@ -48,13 +51,13 @@ const link = z
   .object({
     from: id.describe("The id of the card the arrow starts at."),
     to: id.describe("The id of the card the arrow points to."),
-    label: z.string().min(1).optional().describe("Words on the arrow, such as \"waits on\"."),
+    label: words().optional().describe("Words on the arrow, such as \"waits on\"."),
   })
   .strict();
 
 const note = z
   .object({
-    text: z.string().min(1).describe("The note's words."),
+    text: words().describe("The note's words."),
     near: id.optional().describe("The id of the card the note sits next to. Left out, the note sits under the board."),
   })
   .strict();
@@ -63,7 +66,7 @@ export const kanbanBoardSchema = z
   .object({
     $schema: z.string().optional(),
     template: z.literal("kanban"),
-    title: z.string().min(1).describe("The board's title, shown above it."),
+    title: words().describe("The board's title, shown above it."),
     font: z
       .enum(["normal", "hand-drawn", "code"])
       .optional()

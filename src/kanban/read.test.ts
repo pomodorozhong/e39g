@@ -254,3 +254,16 @@ test("refuses files that aren't kanban drawings", () => {
   expect(() => readKanban({ hello: 1 })).toThrow(BoardFileError);
   expect(() => readKanban({ type: "excalidraw", elements: [] })).toThrow("no frames");
 });
+
+test("words with spaces at either end read back unchanged after drafting", () => {
+  const board = parseKanbanBoard({
+    template: "kanban",
+    title: " Spaced ",
+    columns: [{ id: "a", label: " A " }],
+    cards: [{ id: "p", column: "a", text: "  padded  " }],
+    notes: [{ text: " spaced note ", near: "p" }],
+  });
+  expect(board.cards[0].text).toBe("padded");
+  expect(readKanban(draftKanban(board), board).changes).toEqual([]);
+  expect(() => parseKanbanBoard({ ...board, cards: [{ id: "p", column: "a", text: "   " }] })).toThrow(BoardFileError);
+});
