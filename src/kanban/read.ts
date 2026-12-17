@@ -95,14 +95,18 @@ export function readKanban(sceneValue: unknown, previous?: KanbanBoard): ReadRes
   const prevColumn = new Map(previous?.columns.map((c) => [c.id, c]));
   const columnIds = new Set<string>();
   const columnOf = new Map<string, string>(); // frame element id -> column id
+  // Frames e39g drew keep their column ids first, so a new frame named like an existing column can't take its id.
+  const keptColumnId = new Map<string, string>();
+  for (const f of frames) {
+    const tagged = e39g(f);
+    if (tagged?.kind === "column" && !columnIds.has(tagged.id) && (f.id === elementIds.column(tagged.id) || !frames.some((o) => o.id === elementIds.column(tagged.id)))) {
+      keptColumnId.set(f.id, tagged.id);
+      columnIds.add(tagged.id);
+    }
+  }
   const columns = frames.map((f, i) => {
     used.add(f);
-    const tagged = e39g(f);
-    let id: string;
-    if (tagged?.kind === "column" && !columnIds.has(tagged.id) && (f.id === elementIds.column(tagged.id) || !frames.some((o) => o.id === elementIds.column(tagged.id)))) {
-      id = tagged.id;
-      columnIds.add(id);
-    } else id = uniqueId(slug(f.name ?? "", `column-${i + 1}`), columnIds);
+    const id = keptColumnId.get(f.id) ?? uniqueId(slug(f.name ?? "", `column-${i + 1}`), columnIds);
     columnOf.set(f.id, id);
     const label = (f.name ?? "").trim() || prevColumn.get(id)?.label || id;
     return { id, label };

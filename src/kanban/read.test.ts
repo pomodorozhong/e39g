@@ -232,6 +232,15 @@ describe("columns", () => {
     expect(board.columns.map((c) => c.id)).toEqual(["mon", "tue", "wed", "thu"]);
     expect(() => parseKanbanBoard(board)).not.toThrow();
   });
+
+  test("a new frame named like an existing column doesn't take that column's id", () => {
+    const scene = draftCopy();
+    scene.elements.push({ ...find(scene, elementIds.column("wed")), id: "f-new", x: -COLUMN_STEP, name: "Wed", customData: undefined });
+    const { board, changes } = changesOf(scene);
+    expect(board.columns.map((c) => c.id)).toEqual(["wed-2", "mon", "tue", "wed"]);
+    expect(changes).toContainEqual({ type: "column-added", column: "wed-2", label: "Wed" });
+    expect(changes.filter((c) => c.type === "card-moved")).toEqual([]);
+  });
 });
 
 test("every change reads as a plain sentence", () => {
