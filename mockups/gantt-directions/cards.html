@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Sittings of cards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .board { padding: 14px 18px 22px; }
+  .title { font-size: 26px; font-weight: 800; margin: 2px 0 14px; }
+  .cols { display: flex; gap: 22px; align-items: stretch; }
+  .col { width: 224px; flex: none; border: 1.5px solid #adb5bd; border-radius: 6px; padding: 10px; min-height: 420px; position: relative; }
+  .col.drop { border-color: #1971c2; background: #e7f5ff; }
+  .col h3 { position: absolute; top: -20px; left: 0; margin: 0; font-size: 13px; font-weight: 700; color: #868e96; white-space: nowrap; }
+  .col h3 b { color: #1e1e1e; font-size: 14px; }
+  .cap { font-size: 11.5px; color: #495057; margin: 0 0 8px; }
+  .cap .meter { height: 6px; background: #e9ecef; border-radius: 3px; margin-top: 3px; overflow: hidden; }
+  .cap .meter i { display: block; height: 100%; background: #74c0fc; }
+  .cap .meter i.over { background: #ff8787; }
+  .card { background: #ced4da; padding: 17px 11px 9px; margin: 0 0 10px; font-size: 14px; line-height: 1.3; position: relative; cursor: grab; user-select: none; min-height: 74px; }
+  .card.done { background: #e9ecef; color: #868e96; }
+  .card.hl { box-shadow: 0 0 0 3px #1971c2; }
+  .card.hl-up { box-shadow: 0 0 0 3px #f08c00; }
+  .card .t { font-weight: 700; }
+  .card .t[contenteditable="true"] { outline: 2px solid #1971c2; cursor: text; background: #fff; }
+  .card .meta { font-size: 12px; color: #495057; margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .card .tag { position: absolute; top: 0; right: 0; font-size: 10.5px; font-weight: 800; padding: 2px 6px; background: #f8f9fa; color: #495057; }
+  .card .tag.you { background: #a5d8ff; color: #1864ab; }
+  .card .tag.run { background: #ffec99; color: #e67700; }
+  .card .after { background: #fff; border-radius: 9px; padding: 0 7px; font-weight: 700; font-size: 11.5px; }
+  .card .after.waiting { background: #ffc9c9; color: #c92a2a; }
+  .card .after.go { background: #b2f2bb; color: #2b8a3e; }
+  .card .pin { color: #1971c2; font-weight: 800; cursor: pointer; }
+  .card.ghost { position: fixed; pointer-events: none; opacity: 0.85; z-index: 10; transform: rotate(2deg); width: 202px; box-shadow: 0 8px 20px rgba(0,0,0,.18); }
+  .card.doing { box-shadow: inset 0 0 0 3px #2f9e44; }
+  .ms { margin: 4px -10px 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; border-top: 2px solid #1e1e1e; border-bottom: 2px solid #1e1e1e; display: flex; gap: 6px; align-items: center; cursor: grab; }
+  .ms.goal { background: #1e1e1e; color: #fff; }
+  .ms .d { font-size: 15px; }
+  .ms small { font-weight: 600; color: #868e96; margin-left: auto; }
+  .card .sit { font-size: 11px; color: #868e96; }
+</style>
+</head>
+<body>
+<div class="boardwrap"><div class="board" id="board"></div></div>
+<script src="plan.js"></script>
+<script src="core.js"></script>
+<script>
+Mock.page({
+  n: 3,
+  title: "Sittings of cards",
+  idea: "No time scale at all. Each column is one sitting of yours (Friday evening, Saturday morning, and so on), drawn as a kanban frame, and each task is a sticky-note card in the sitting where it starts, in the order it runs. Blockers are chips that name the step (\"after 3\"); hovering a card lights up what it waits on and what waits on it. Decisions and the goal are bars across a column, in the order they happen.",
+  strengths: [
+    "It is the kanban template with a scheduler behind it: same frames, same grey cards, same corner tags. The least new code and the least new to learn.",
+    "Every card has room for its full words, so nothing is a sliver.",
+    "Each sitting shows how much of your time it uses, so an overfull Saturday stands out.",
+    "Reads well on a phone or a narrow window: columns scroll, cards stay legible.",
+  ],
+  tradeoffs: [
+    "No lengths: a 3-hour grading run and a 5-minute decision look the same size.",
+    "What runs at the same time inside a sitting is only a list of start times.",
+    "Blockers are chips, not lines, so a long chain has to be followed by its step numbers.",
+  ],
+  drawing: [
+    "Each sitting is a frame, like a kanban column; its name is worked out from the calendar, not stored.",
+    "Dragging a card into another frame pins it to start no earlier than that sitting; dragging inside a frame means nothing, since order comes from the schedule.",
+    "Rewording a card is an edit, as in kanban. Blockers are kept in the board file and can also be drawn as arrows; the chips are just text.",
+  ],
+  howTo: "drag a card or a decision bar into another sitting to pin it there, click a pin to unpin, double-click a card's words to edit them, and hover a card to light up its blockers (orange) and what it blocks (blue).",
+});
+
+const orig = Mock.load(PLAN);
+let tasks = Mock.load(PLAN);
+let extra = null;
+const now = Mock.now();
+const board = document.querySelector("#board");
+const PART = (m) => { const h = (m % Mock.DAY) / 60; return h < 13 ? "morning" : h < 18.5 ? "afternoon" : "evening"; };
+
+function sittings(lastEnd) {
+  const list = [];
+  for (let d = Math.floor(now / Mock.DAY); d * Mock.DAY <= lastEnd; d++)
+    for (const [a, b] of Mock.windows("you", d)) if (b > now) list.push({ start: a, end: b });
+  // Each sitting runs until the next one starts, so agents' work in between lands in the sitting before it.
+  list.forEach((s, i) => (s.until = list[i + 1]?.start ?? Infinity));
+  return list;
+}
+
+function render() {
+  const { at } = Mock.schedule(tasks, now);
+  const lastEnd = Math.max(...Object.values(at).map((a) => a.end));
+  const sits = sittings(lastEnd);
+  board.innerHTML = "";
+  Mock.html("div", { class: "title", text: PLAN.title }, board);
+  Mock.html("div", { class: "legend", style: "color:#495057;margin-bottom:22px", html:
+    `<span><i style="background:#ced4da"></i>A task (grey, as in kanban)</span><span><i style="background:#ced4da;box-shadow:inset 0 0 0 2px #2f9e44"></i>In progress</span><span><i style="background:#a5d8ff"></i>You</span><span><i style="background:#f8f9fa;outline:1px solid #dee2e6"></i>Agents</span><span><i style="background:#ffec99"></i>Runs on its own</span><span><b style="color:#2b8a3e">after 1b ✓</b> blocker done</span><span><b style="color:#c92a2a">after 3</b> still waiting</span>` }, board);
+  const cols = Mock.html("div", { class: "cols" }, board);
+  const byStep = (id) => tasks.find((t) => t.id === id);
+
+  const make = (title, sub) => {
+    const c = Mock.html("div", { class: "col" }, cols);
+    Mock.html("h3", { html: `<b>${title}</b> ${sub}` }, c);
+    return c;
+  };
+  const colEls = [];
+  const doneCol = make("Done", "");
+  doneCol.dataset.idx = -1;
+  for (const [i, s] of sits.entries()) {
+    const c = make(`${Mock.dayName(s.start)} ${17 + Math.floor(s.start / Mock.DAY)} · ${PART(s.start)}`, `${Mock.clock(s.start)}–${Mock.clock(s.end)}`);
+    c.dataset.idx = i;
+    const used = tasks.filter((t) => t.owner === "you").flatMap((t) => at[t.id].segs).filter(([p]) => p >= s.start && p < s.until).reduce((n, [p, q]) => n + q - p, 0);
+    const chain = tasks.filter((t) => t.owner === "you" && !t.filler).flatMap((t) => at[t.id].segs).filter(([p]) => p >= s.start && p < s.until).reduce((n, [p, q]) => n + q - p, 0);
+    const cap = s.end - s.start;
+    Mock.html("div", { class: "cap", html: `Your time: ${Mock.fmtEst(chain)} on the plan${used > chain ? `, ${Mock.fmtEst(used - chain)} filler` : ""}, of ${Mock.fmtEst(cap)}<div class="meter"><i style="width:${Math.min(100, (used / cap) * 100)}%"></i></div>` }, c);
+    colEls.push(c);
+  }
+
+  // One entry per card (split tasks get one per sitting), in start order.
+  const entries = [];
+  for (const t of tasks) {
+    const a = at[t.id];
+    if (t.status === "done") { entries.push({ t, col: doneCol, p: a.start, k: 0, n: 1 }); continue; }
+    const bySit = new Map();
+    for (const [p, q] of a.segs) {
+      const i = Math.max(0, sits.findIndex((s) => p >= s.start && p < s.until));
+      if (!bySit.has(i)) bySit.set(i, [p, q]);
+      else bySit.get(i)[1] = q;
+    }
+    let k = 0;
+    for (const [i, [p, q]] of bySit) entries.push({ t, col: colEls[i], p, q, k: k++, n: bySit.size });
+  }
+  entries.sort((x, y) => x.p - y.p);
+  for (const e of entries) {
+    const t = e.t;
+    if (t.kind === "decision" || t.kind === "goal") {
+      const ms = Mock.html("div", { class: "ms" + (t.kind === "goal" ? " goal" : ""), "data-id": t.id }, e.col);
+      ms.innerHTML = `<span class="d">${t.kind === "goal" ? "◆" : "◇"}</span><span>${Mock.esc(t.text)}</span><small>${Mock.clock(e.p)}</small>`;
+      ms.title = `${t.kind === "goal" ? "Goal" : "Decision"}: ${t.text}\n${Mock.when(e.p)} · ${Mock.fmtEst(t.estimate)} · ${Mock.OWNER[t.owner]}`;
+      hookup(ms, t);
+      continue;
+    }
+    const card = Mock.html("div", { class: "card" + (t.status === "done" ? " done" : "") + (t.status === "doing" ? " doing" : ""), "data-id": t.id }, e.col);
+    Mock.html("span", { class: "tag " + t.owner, text: { you: "You", agent: "Agent", run: "On its own" }[t.owner] }, card);
+    const tt = Mock.html("div", { class: "t", text: t.text }, card);
+    if (e.n > 1) Mock.html("div", { class: "sit", text: `Sitting ${e.k + 1} of ${e.n}` + (t.progress ? ` · ${Math.round(t.progress * 100)}% done` : "") }, card);
+    const meta = Mock.html("div", { class: "meta" }, card);
+    Mock.html("span", { text: t.status === "done" ? `Done ${Mock.when(e.p)}` : `${e.k === 0 ? "" : "cont. "}${Mock.clock(e.p)} · ${Mock.shortEst(e.n > 1 ? e.q - e.p : t.estimate)}` }, meta);
+    if (e.k === 0) {
+      for (const b of tasks.filter((o) => o.blocks.includes(t.id))) {
+        if (b.status === "done" && t.status === "done") continue;
+        Mock.html("span", { class: "after " + (b.status === "done" ? "go" : "waiting"), text: `after ${/^\d/.test(b.step) ? b.step : b.text.split(" ").slice(0, 2).join(" ")}${b.status === "done" ? " ✓" : ""}`, title: b.text }, meta);
+      }
+      for (const w of t.waitsOn) Mock.html("span", { class: "after waiting", text: `after: ${w}` }, meta);
+      if (t.note) Mock.html("span", { text: "· " + t.note, style: "color:#868e96" }, meta);
+      if (t.notBefore !== null) {
+        const pin = Mock.html("span", { class: "pin", text: `📌 ${Mock.when(t.notBefore)}`, title: "Pinned. Click to unpin." }, meta);
+        pin.addEventListener("click", (ev) => { ev.stopPropagation(); t.notBefore = null; render(); });
+      }
+      Mock.html("span", { text: t.step, style: "margin-left:auto;font-weight:800;color:#868e96" }, meta);
+    }
+    tt.addEventListener("dblclick", () => {
+      tt.contentEditable = "true";
+      tt.focus();
+      document.getSelection().selectAllChildren(tt);
+      const done = () => { tt.contentEditable = "false"; const v = tt.textContent.trim(); if (v && v !== t.text) { t.text = v; render(); } };
+      tt.addEventListener("blur", done, { once: true });
+      tt.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); tt.blur(); } });
+    });
+    hookup(card, t);
+  }
+  // Leave off empty sittings at the end.
+  for (let i = colEls.length - 1; i >= 0 && !colEls[i].querySelector(".card, .ms"); i--) colEls[i].remove();
+  Mock.showChanges(orig, tasks, now, extra);
+
+  function hookup(el, t) {
+    el.addEventListener("mouseenter", () => {
+      const up = tasks.filter((o) => o.blocks.includes(t.id)).map((o) => o.id);
+      board.querySelectorAll("[data-id]").forEach((c) => {
+        if (t.blocks.includes(c.dataset.id)) c.classList.add("hl");
+        if (up.includes(c.dataset.id)) c.classList.add("hl-up");
+      });
+    });
+    el.addEventListener("mouseleave", () => board.querySelectorAll(".hl, .hl-up").forEach((c) => c.classList.remove("hl", "hl-up")));
+    if (t.status === "done") return;
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.target.isContentEditable || ev.target.classList.contains("pin")) return;
+      let ghost = null, over = null;
+      Mock.drag(ev, {
+        move(dx, dy, e) {
+          if (!ghost && Math.hypot(dx, dy) < 5) return;
+          if (!ghost) { ghost = el.cloneNode(true); ghost.classList.add("card", "ghost"); document.body.append(ghost); }
+          ghost.style.left = e.clientX - 40 + "px";
+          ghost.style.top = e.clientY - 20 + "px";
+          const col = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.classList?.contains("col"));
+          if (over !== col) { over?.classList.remove("drop"); over = col; over?.classList.add("drop"); }
+        },
+        end() {
+          ghost?.remove();
+          over?.classList.remove("drop");
+          if (!ghost || !over) return;
+          const i = +over.dataset.idx;
+          if (i < 0) { extra = "Dropping a card on Done would mark it done; this mockup leaves that out."; render(); return; }
+          if (over === el.parentNode) return;
+          t.notBefore = Math.max(now, sits[i].start);
+          extra = null;
+          render();
+        },
+      });
+    });
+  }
+}
+
+document.querySelector("#reset").addEventListener("click", () => { tasks = Mock.load(PLAN); extra = null; render(); });
+render();
+</script>
+</body>
+</html>

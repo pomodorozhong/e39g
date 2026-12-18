@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Lanes by who</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .lanes text { font-family: Nunito, ui-rounded, system-ui, sans-serif; }
+  .bar { cursor: grab; }
+  .bar:active { cursor: grabbing; }
+  .handover path { transition: stroke 0.1s; }
+  .bar:hover rect.body { stroke: #1e1e1e; stroke-width: 1.5; }
+</style>
+</head>
+<body>
+<div class="boardwrap"><div class="board" id="board"></div></div>
+<script src="plan.js"></script>
+<script src="core.js"></script>
+<script>
+Mock.page({
+  n: 2,
+  title: "Lanes by who",
+  idea: "One lane per worker: you, agents, and runs that go on their own. Your lane is white only in the hours you can work, so it shows where your evenings go and where you sit idle. Arrows are drawn only where work changes hands between lanes; inside a lane the order speaks for itself. Decisions and the goal are flags on a rail along the top.",
+  strengths: [
+    "Shows the real bottleneck at once: the agents' work bunches up behind your few evening hours.",
+    "Your time left after the main chain is outlined, such as most of Friday evening while the recordings build, so it's clear how much room the answer keys really have.",
+    "Few arrows: only the handovers, which are what you wait on.",
+    "Close to the dependencies template's lanes, so the two templates look like a family.",
+  ],
+  tradeoffs: [
+    "Order inside a lane hides which task blocks which; a hidden same-lane blocker shows only on hover.",
+    "Busy lanes stack bars in sub-rows, so lane heights change from draft to draft.",
+    "Group by something else, such as PR, and the free-time shading stops making sense.",
+  ],
+  drawing: [
+    "Lanes are locked, see-through rectangles with a dashed line between them, as in kanban.",
+    "Dragging a bar into another lane changes who does it; sideways pins its start.",
+    "Flags on the rail are their own elements tied to the decision's id, so moving a flag moves the decision.",
+  ],
+  howTo: "drag a bar sideways to pin when it starts, or into another lane to hand it to someone else. Hover a bar to see what it waits on.",
+});
+
+const orig = Mock.load(PLAN);
+let tasks = Mock.load(PLAN);
+let extra = null;
+const now = Mock.now();
+const board = document.querySelector("#board");
+const LANES = ["you", "agent", "run"];
+const LABEL = { you: "You", agent: "Agents", run: "Runs on its own" };
+const SUB = 36, PAD = 12, RAIL = 74, TOP = 30, LEFT = 150, PX = 46;
+
+function render() {
+  const { at } = Mock.schedule(tasks, now);
+  const from = Mock.toMin("2026-12-17T19:00");
+  const lastEnd = Math.max(...Object.values(at).map((a) => a.end));
+  const to = Math.max(Mock.toMin("2026-12-20T18:30"), lastEnd + 60);
+  const ax = Mock.axis({ from, to, pxPerHour: PX, squeeze: 0.06, quiet: (d) => [[0, Mock.isWeekend(d) ? 9 * 60 + 30 : 18 * 60 + 30]] });
+  const X = (m) => LEFT + ax.x(m);
+
+  // Pack each lane's bars into sub-rows by how wide they draw, label included.
+  const items = {};
+  const rowsOf = {};
+  for (const lane of LANES) {
+    const list = [];
+    for (const t of tasks) {
+      if (t.owner !== lane || t.kind === "decision") continue;
+      at[t.id].segs.forEach(([p, q], k) => {
+        const label = k === 0 ? t.text : "";
+        const w = Math.max(X(q) - X(p), 4);
+        const textW = label ? Math.min(230, label.length * 6.3 + 14) : 0;
+        list.push({ t, p, q, k, x: X(p), w, extent: Math.max(w, textW), label });
+      });
+    }
+    list.sort((a, b) => a.x - b.x);
+    const ends = [];
+    for (const it of list) {
+      let r = ends.findIndex((e) => e < it.x - 6);
+      if (r === -1) { r = ends.length; ends.push(0); }
+      ends[r] = it.x + it.extent;
+      it.row = r;
+    }
+    items[lane] = list;
+    rowsOf[lane] = Math.max(1, ends.length);
+  }
+  const laneY = {};
+  let y = TOP + RAIL;
+  for (const lane of LANES) { laneY[lane] = y; y += rowsOf[lane] * SUB + PAD * 2; }
+  const H = y + 10, W = LEFT + ax.width + 20;
+
+  board.innerHTML = "";
+  Mock.html("div", { class: "legend", style: "padding:10px 12px 0;margin:0;color:#495057", html:
+    `<span><i style="background:var(--x-green)"></i>Can start now</span><span><i style="background:var(--x-green);outline:2.5px solid var(--x-green-ink)"></i>In progress</span><span><i style="background:var(--x-red)"></i>Waits on something</span><span><i style="background:var(--x-done)"></i>Done</span><span><i style="background:#fff;outline:1.5px dashed #74c0fc"></i>Your time left after the main chain</span><span>⟶ Handover between lanes</span><span>⚑ Decision &nbsp;🏁 Goal</span>` }, board);
+  const s = Mock.svg("svg", { class: "lanes", width: W, height: H }, board);
+  const defs = Mock.svg("defs", {}, s);
+  const mk = Mock.svg("marker", { id: "h2", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, defs);
+  Mock.svg("path", { d: "M0 0 L10 5 L0 10 z", fill: "#1e1e1e" }, mk);
+
+  // Day labels and hour ticks.
+  for (let d = Math.floor(from / Mock.DAY); d * Mock.DAY < to; d++) {
+    const qb = d * Mock.DAY + (Mock.isWeekend(d) ? 9 * 60 + 30 : 18 * 60 + 30);
+    if (d * Mock.DAY > from) Mock.svg("line", { x1: X(d * Mock.DAY), y1: 0, x2: X(d * Mock.DAY), y2: H, stroke: "#adb5bd", "stroke-width": 1.5 }, s);
+    if (qb <= from && d === Math.floor(from / Mock.DAY)) Mock.svg("text", { x: LEFT + 4, y: 18, "font-size": 15, "font-weight": 800 }, s).textContent = Mock.dayLabel(d);
+    if (qb > from && qb < to) Mock.svg("text", { x: X(qb) + 4, y: 18, "font-size": 15, "font-weight": 800 }, s).textContent = Mock.dayLabel(d);
+    for (let h = 10; h < 24; h += 2) {
+      const m = d * Mock.DAY + h * 60;
+      if (m < Math.max(from, qb) || m > to) continue;
+      Mock.svg("line", { x1: X(m), y1: TOP + 4, x2: X(m), y2: H, stroke: "#f1f3f5" }, s);
+      Mock.svg("text", { x: X(m) + 3, y: TOP + 2, "font-size": 11, fill: "#868e96" }, s).textContent = `${h}:00`;
+    }
+  }
+
+  // Lanes: your lane is grey outside your working hours.
+  for (const lane of LANES) {
+    const y0 = laneY[lane], h = rowsOf[lane] * SUB + PAD * 2;
+    if (lane === "you") {
+      Mock.svg("rect", { x: LEFT, y: y0, width: ax.width, height: h, fill: "#f1f3f5" }, s);
+      for (let d = Math.floor(from / Mock.DAY); d * Mock.DAY < to; d++)
+        for (const [a, b] of Mock.windows("you", d)) {
+          const aa = Math.max(a, from), bb = Math.min(b, to);
+          if (bb > aa) Mock.svg("rect", { x: X(aa), y: y0, width: X(bb) - X(aa), height: h, fill: "#fff" }, s);
+        }
+    }
+    Mock.svg("line", { x1: 0, y1: y0 + h, x2: W, y2: y0 + h, stroke: "#868e96", "stroke-dasharray": "8 6", "stroke-width": 1.5 }, s);
+    Mock.svg("text", { x: 14, y: y0 + 26, "font-size": 18, "font-weight": 800 }, s).textContent = LABEL[lane];
+    const hours = tasks.filter((t) => t.owner === lane && t.status !== "done").reduce((n, t) => n + t.estimate * (1 - t.progress), 0);
+    Mock.svg("text", { x: 14, y: y0 + 46, "font-size": 12, fill: "#868e96" }, s).textContent = `${Mock.fmtEst(hours)} to go`;
+  }
+  Mock.svg("line", { x1: 0, y1: TOP + RAIL - 2, x2: W, y2: TOP + RAIL - 2, stroke: "#1e1e1e", "stroke-width": 1.5 }, s);
+  Mock.svg("text", { x: 14, y: TOP + 36, "font-size": 14, "font-weight": 800, fill: "#495057" }, s).textContent = "Decisions";
+
+  // Your free time: gaps of 20 minutes or more inside your windows, from now on.
+  const busyYou = tasks.filter((t) => t.owner === "you" && !t.filler).flatMap((t) => at[t.id].segs).sort((a, b) => a[0] - b[0]);
+  for (let d = Math.floor(now / Mock.DAY); d * Mock.DAY < to; d++)
+    for (let [a, b] of Mock.windows("you", d)) {
+      a = Math.max(a, now); b = Math.min(b, to);
+      let cur = a;
+      const gaps = [];
+      for (const [p, q] of busyYou) { if (q <= cur || p >= b) continue; if (p > cur) gaps.push([cur, p]); cur = Math.max(cur, q); }
+      if (cur < b) gaps.push([cur, b]);
+      for (const [p, q] of gaps) if (q - p >= 20) {
+        Mock.svg("rect", { x: X(p) + 1, y: laneY.you + 4, width: X(q) - X(p) - 2, height: rowsOf.you * SUB + PAD * 2 - 8, rx: 6, fill: "none", stroke: "#74c0fc", "stroke-dasharray": "4 3", "stroke-width": 1.5 }, s);
+        if (X(q) - X(p) > 70) Mock.svg("text", { x: X(p) + 6, y: laneY.you + rowsOf.you * SUB + PAD * 2 - 9, "font-size": 11, fill: "#1971c2", "font-weight": 700 }, s).textContent = `room ${Mock.fmtEst(q - p)}`;
+      }
+    }
+
+  // Handovers between lanes.
+  const pos = {};
+  for (const lane of LANES) for (const it of items[lane]) {
+    const yy = laneY[lane] + PAD + it.row * SUB;
+    if (it.k === 0) pos[it.t.id] = { ...(pos[it.t.id] || {}), start: [it.x, yy + 13] };
+    pos[it.t.id] = { ...(pos[it.t.id] || {}), end: [it.x + it.w, yy + 13], lane };
+  }
+  const flagX = {};
+  for (const t of tasks) if (t.kind === "decision") flagX[t.id] = X(at[t.id].start);
+  for (const t of tasks) {
+    if (t.status === "done") continue;
+    for (const b of t.blocks) {
+      const tb = tasks.find((o) => o.id === b);
+      if (!tb) continue;
+      const fromP = t.kind === "decision" ? [flagX[t.id], TOP + RAIL - 2] : pos[t.id]?.end;
+      const toP = tb.kind === "decision" ? [flagX[b], TOP + RAIL - 2] : pos[b]?.start;
+      if (!fromP || !toP) continue;
+      const sameLane = t.kind !== "decision" && tb.kind !== "decision" && t.owner === tb.owner;
+      const [x1, y1] = fromP, [x2, y2] = toP;
+      // Elbow: out of the blocker's end, along the edge of its lane (where no bars are), then into the task it hands over to.
+      const xm = Math.max(x1 + 4, x2 - 9);
+      let d;
+      if (sameLane || t.kind === "decision") d = `M${x1} ${y1} H${xm} V${y2} H${x2 - 2}`;
+      else {
+        const L = laneY[t.owner], Lh = rowsOf[t.owner] * SUB + PAD * 2;
+        const down = y2 > y1;
+        const gy = down ? L + Lh - 4 : L + 4;
+        d = `M${x1 - 3} ${down ? y1 + 13 : y1 - 13} V${gy} H${xm} V${y2} H${x2 - 2}`;
+      }
+      const g = Mock.svg("g", { class: "handover", "data-from": t.id, "data-to": b }, s);
+      Mock.svg("path", { d, fill: "none", stroke: sameLane ? "transparent" : "#1e1e1e", "stroke-width": 1.5, "marker-end": sameLane ? null : "url(#h2)", "stroke-linejoin": "round" }, g);
+      if (!sameLane) Mock.svg("circle", { cx: t.kind === "decision" ? x1 : x1 - 3, cy: t.kind === "decision" ? y1 : y2 > y1 ? y1 + 13 : y1 - 13, r: 3.5, fill: "#1e1e1e" }, g);
+    }
+  }
+
+  // Bars.
+  for (const lane of LANES) for (const it of items[lane]) {
+    const t = it.t, st = Mock.state(t, tasks);
+    const fill = { done: "#e9ecef", ready: "#b2f2bb", blocked: "#ffc9c9" }[st];
+    const yy = laneY[lane] + PAD + it.row * SUB;
+    const g = Mock.svg("g", { class: "bar", "data-id": t.id }, s);
+    Mock.svg("rect", { class: "body", x: it.x, y: yy, width: it.w, height: 26, rx: 4, fill, stroke: t.status === "doing" ? "#2f9e44" : "none", "stroke-width": t.status === "doing" ? 2.5 : 0 }, g);
+    if (it.label) {
+      const lbl = it.label.length > 34 ? it.label.slice(0, 33) + "…" : it.label;
+      Mock.svg("text", { x: it.x + 6, y: yy + 17, "font-size": 12.5, "font-weight": 700, fill: st === "done" ? "#868e96" : "#1e1e1e" }, g).textContent = lbl;
+    }
+    const tip = Mock.svg("title", {}, g);
+    const blockers = tasks.filter((o) => o.blocks.includes(t.id)).map((o) => o.text);
+    tip.textContent = `${t.text}\n${Mock.when(it.p)} to ${Mock.when(it.q)} · ${Mock.fmtEst(t.estimate)}` + (blockers.length ? `\nWaits on: ${blockers.join("; ")}` : "") + (t.waitsOn.length ? `\nAlso waits on: ${t.waitsOn.join(", ")}` : "") + (t.note ? `\nNote: ${t.note}` : "");
+    if (t.notBefore !== null && it.k === 0) {
+      Mock.svg("line", { x1: X(t.notBefore), y1: yy - 3, x2: X(t.notBefore), y2: yy + 29, stroke: "#1971c2", "stroke-width": 2 }, g);
+      Mock.svg("circle", { cx: X(t.notBefore), cy: yy - 3, r: 3.5, fill: "#1971c2" }, g);
+    }
+    g.addEventListener("mouseenter", () => {
+      s.querySelectorAll(`.handover[data-to="${t.id}"] path`).forEach((p) => { const same = !p.getAttribute("marker-end"); p.setAttribute("stroke", "#1971c2"); p.setAttribute("stroke-width", 2.5); if (same) p.setAttribute("stroke-dasharray", "3 3"); });
+    });
+    g.addEventListener("mouseleave", () => render.lazy && render.lazy());
+    if (st === "done") continue;
+    g.addEventListener("pointerdown", (ev) => {
+      Mock.drag(ev, {
+        move(dx, dy) { g.setAttribute("transform", `translate(${dx},${dy})`); },
+        end(dx, dy) {
+          g.removeAttribute("transform");
+          if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+          const yDrop = yy + 13 + dy;
+          const lane2 = LANES.find((l) => yDrop >= laneY[l] && yDrop < laneY[l] + rowsOf[l] * SUB + PAD * 2) ?? lane;
+          if (lane2 !== lane) t.owner = lane2;
+          if (Math.abs(dx) >= 6) t.notBefore = Math.max(now, Mock.snap(ax.inv(it.x - LEFT + dx)));
+          extra = null;
+          render();
+        },
+      });
+    });
+  }
+  // Reset the hover colours without a full redraw.
+  render.lazy = () => s.querySelectorAll(".handover path").forEach((p) => {
+    const sameLane = !p.getAttribute("marker-end");
+    p.setAttribute("stroke", sameLane ? "transparent" : "#1e1e1e");
+    p.setAttribute("stroke-width", 1.5);
+    p.removeAttribute("stroke-dasharray");
+  });
+
+  // Decision flags and the goal on the rail.
+  const flags = tasks.filter((t) => t.kind === "decision" || t.kind === "goal").sort((a, b) => at[a.id].start - at[b.id].start);
+  let lastRight = -1e9, level = 0;
+  for (const t of flags) {
+    const fx = t.kind === "goal" ? X(at[t.id].end) : X(at[t.id].start);
+    level = fx < lastRight + 6 ? (level + 1) % 2 : 0;
+    const fy = TOP + 16 + level * 26;
+    const st = Mock.state(t, tasks);
+    const fill = t.kind === "goal" ? "#1e1e1e" : { done: "#e9ecef", ready: "#b2f2bb", blocked: "#ffc9c9" }[st];
+    const g = Mock.svg("g", { class: "bar" }, s);
+    Mock.svg("line", { x1: fx, y1: fy, x2: fx, y2: TOP + RAIL - 2, stroke: "#1e1e1e", "stroke-width": 1.5 }, g);
+    const label = (t.kind === "goal" ? "Goal: " : "") + (t.text.length > 30 ? t.text.slice(0, 29) + "…" : t.text) + ` · ${Mock.clock(at[t.id].end)}`;
+    const w = label.length * 6.1 + 14;
+    Mock.svg("path", { d: `M${fx} ${fy} h${w} l-7 9 l7 9 h${-w} z`, fill, stroke: "#1e1e1e", "stroke-width": 1.2 }, g);
+    Mock.svg("text", { x: fx + 6, y: fy + 13, "font-size": 11.5, "font-weight": 700, fill: t.kind === "goal" ? "#fff" : "#1e1e1e" }, g).textContent = label;
+    Mock.svg("title", {}, g).textContent = `${t.text}\n${Mock.when(at[t.id].start)} · ${Mock.fmtEst(t.estimate)} of your time`;
+    lastRight = fx + w;
+    if (t.kind === "goal") continue;
+    g.addEventListener("pointerdown", (ev) => Mock.drag(ev, {
+      move(dx) { g.setAttribute("transform", `translate(${dx},0)`); },
+      end(dx) {
+        g.removeAttribute("transform");
+        if (Math.abs(dx) < 4) return;
+        t.notBefore = Math.max(now, Mock.snap(ax.inv(fx - LEFT + dx)));
+        extra = null; render();
+      },
+    }));
+  }
+
+  // Now.
+  Mock.svg("line", { x1: X(now), y1: TOP, x2: X(now), y2: H, stroke: "#e03131", "stroke-width": 1.5, "stroke-dasharray": "4 4" }, s);
+  Mock.svg("text", { x: X(now) + 4, y: H - 6, "font-size": 11, fill: "#e03131", "font-weight": 700 }, s).textContent = "Now";
+  Mock.showChanges(orig, tasks, now, extra);
+}
+
+document.querySelector("#reset").addEventListener("click", () => { tasks = Mock.load(PLAN); extra = null; render(); });
+render();
+</script>
+</body>
+</html>

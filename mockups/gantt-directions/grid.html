@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Plan sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .board { padding: 12px 14px 16px; }
+  .bar-top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-size: 13px; color: #495057; flex-wrap: wrap; }
+  .bar-top label { display: flex; gap: 5px; align-items: center; }
+  .bar-top button { background: #fff; border: 1px solid #ced4da; color: #1e1e1e; }
+  table { border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #dee2e6; padding: 0; height: 27px; white-space: nowrap; }
+  th { background: #f1f3f5; font-weight: 700; font-size: 11.5px; color: #495057; padding: 0 6px; text-align: left; position: sticky; top: 0; }
+  th.hour { width: 19px; min-width: 19px; padding: 0; text-align: center; font-weight: 600; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 9.5px; }
+  th.day { text-align: left; font-size: 11.5px; color: #1e1e1e; border-bottom: none; }
+  td input, td select { border: 0; background: transparent; height: 26px; padding: 0 6px; width: 100%; font-size: 13px; color: #1e1e1e; }
+  td input:focus, td select:focus { outline: 2px solid #1971c2; outline-offset: -2px; background: #fff; }
+  td.num, td.calc { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; padding: 0 6px; color: #495057; }
+  td.num input { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; }
+  td.row { text-align: right; color: #868e96; width: 30px; }
+  td.text { width: 300px; }
+  td.w-who { min-width: 104px; } td.w-est { min-width: 60px; } td.w-after { min-width: 72px; } td.w-status { min-width: 84px; }
+  td.text input { font-weight: 600; }
+  tr.done td.text input { color: #868e96; text-decoration: line-through; }
+  tr.crit td.row { background: #1e1e1e; color: #fff; }
+  tr.ready td.state { background: #b2f2bb; }
+  tr.blocked td.state { background: #ffc9c9; }
+  tr.done td.state { background: #e9ecef; }
+  td.state { width: 8px; min-width: 8px; }
+  td.cell { width: 19px; min-width: 19px; position: relative; }
+  td.cell.off { background: repeating-linear-gradient(45deg, #f8f9fa 0 3px, #fff 3px 6px); }
+  td.cell i { position: absolute; left: 1px; right: 1px; top: 6px; bottom: 6px; border-radius: 2px; }
+  td.cell b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; }
+  td.cell.now { box-shadow: inset 2px 0 0 #e03131; }
+  td.err input { background: #ffe3e3; }
+  td .x { border: 0; background: none; color: #adb5bd; cursor: pointer; padding: 0 6px; }
+  td .x:hover { color: #e03131; }
+  .foot { font-size: 12.5px; color: #495057; margin-top: 8px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .foot b { color: #1e1e1e; }
+</style>
+</head>
+<body>
+<div class="boardwrap"><div class="board" id="board"></div></div>
+<script src="plan.js"></script>
+<script src="core.js"></script>
+<script>
+Mock.page({
+  n: 4,
+  title: "Plan sheet",
+  idea: "A spreadsheet with a strip of hour cells beside it. Every field is typed into, not dragged: who, estimate, and an \"After\" column of row numbers (the blocked-by direction, which is how people fill in a table). Start and finish are worked out and shown in the sheet. Rows on the chain that sets the finish get a black row number. Decisions are diamonds in the strip.",
+  strengths: [
+    "The densest view: every field of every task is on screen, in rows of 27 pixels.",
+    "Typing is exact: \"1h30\" or \"after 3, 5\" leaves no doubt, where a drag lands to the nearest 15 minutes.",
+    "Closest to the table the plan started as, so copying a roadmap or handoff table in and out is easy.",
+    "The chain that sets the finish is marked, so it's clear which estimates are worth arguing about.",
+  ],
+  tradeoffs: [
+    "Arrows are only row numbers: the shape of the plan, such as two runs going on side by side, doesn't show.",
+    "It fights Excalidraw: a canvas of free shapes is a poor spreadsheet, and editing a cell there means editing a text element.",
+    "Hour cells are coarse: a 5-minute decision and a 45-minute listen fill one cell each.",
+  ],
+  drawing: [
+    "Each row is a group of text elements tagged with the task's id and field name, so <code>read</code> parses each cell's text (\"45m\", \"after 3, 5\").",
+    "The strip is drawn, never read: it comes from the fields, so dragging a cell means nothing.",
+    "This direction suits an editor that isn't Excalidraw, or editing the board file itself, better than a drawing.",
+  ],
+  howTo: "change any field and press Enter or Tab: the strip, start and finish update. Type row numbers in \"After\" (a loop is refused), pick who does it, mark a task done, add a row, or remove one with ×.",
+});
+
+const orig = Mock.load(PLAN);
+let tasks = Mock.load(PLAN);
+let extra = null;
+let focusKey = null;
+let added = 0;
+const now = Mock.now();
+const board = document.querySelector("#board");
+
+// The strip: one cell per hour, Fri 19:00 to Sun 19:00, with 00:00 to 08:00 left out.
+const HOURS = [];
+for (let m = Mock.toMin("2026-12-18T19:00"); m < Mock.toMin("2026-12-20T19:00"); m += 60) if ((m % Mock.DAY) / 60 >= 8) HOURS.push(m);
+
+function parseEst(s) {
+  s = s.trim().toLowerCase().replace(/\s+/g, "");
+  let m = /^(\d+)h(\d+)?m?$/.exec(s);
+  if (m) return +m[1] * 60 + (+m[2] || 0);
+  m = /^(\d+)(m|min)?$/.exec(s);
+  if (m) return +m[1];
+  m = /^(\d+(?:\.\d+)?)h$/.exec(s);
+  if (m) return Math.round(+m[1] * 60);
+  return null;
+}
+
+function critical(at) {
+  // Walk back from the goal through the blocker that finishes last.
+  const set = new Set();
+  let cur = tasks.find((t) => t.kind === "goal");
+  while (cur) {
+    set.add(cur.id);
+    const bl = tasks.filter((o) => o.blocks.includes(cur.id) && o.status !== "done");
+    cur = bl.sort((a, b) => at[b.id].end - at[a.id].end)[0];
+  }
+  return set;
+}
+
+function render() {
+  const sch = Mock.schedule(tasks, now);
+  const at = sch.at;
+  const crit = critical(at);
+  board.innerHTML = "";
+  const top = Mock.html("div", { class: "bar-top" }, board);
+  Mock.html("b", { text: PLAN.title, style: "font-size:16px;color:#1e1e1e;margin-right:8px" }, top);
+  const add = Mock.html("button", { type: "button", text: "+ Add a task" }, top);
+  add.addEventListener("click", () => {
+    added++;
+    tasks.push({ id: `new-${added}`, step: "", text: "New task", owner: "agent", estimate: 30, status: null, progress: 0, blocks: [], kind: "task", filler: false, split: false, waitsOn: [], done: null, notBefore: null, note: null });
+    focusKey = `${tasks.length - 1}:text`;
+    render();
+  });
+  Mock.html("span", { html: `<span style="display:inline-block;width:8px;height:12px;background:#b2f2bb;vertical-align:-1px"></span> can start · <span style="display:inline-block;width:8px;height:12px;background:#ffc9c9;vertical-align:-1px"></span> waits · <span style="display:inline-block;width:14px;height:12px;background:#1e1e1e;vertical-align:-1px"></span> on the chain that sets the finish · ◇ decision · ◆ goal` }, top);
+
+  const table = Mock.html("table", {}, board);
+  const head1 = Mock.html("tr", {}, table);
+  const head2 = Mock.html("tr", {}, table);
+  for (const h of ["#", "", "Task", "Who", "Est.", "After", "Status", "Start", "Finish", ""]) Mock.html("th", { text: h, rowspan: 2 }, head1);
+  let lastDay = null, span = null;
+  for (const m of HOURS) {
+    const d = Math.floor(m / Mock.DAY);
+    if (d !== lastDay) { span = Mock.html("th", { class: "day", colspan: 0, text: Mock.dayLabel(d) }, head1); span.colSpan = 0; lastDay = d; }
+    span.colSpan++;
+    Mock.html("th", { class: "hour", text: String((m % Mock.DAY) / 60) }, head2);
+  }
+  const rowOf = Object.fromEntries(tasks.map((t, i) => [t.id, i + 1]));
+  tasks.forEach((t, i) => {
+    const st = Mock.state(t, tasks);
+    const tr = Mock.html("tr", { class: `${st}${crit.has(t.id) ? " crit" : ""}` }, table);
+    Mock.html("td", { class: "num row", text: i + 1, title: t.step ? `Step ${t.step}` : "" }, tr);
+    Mock.html("td", { class: "state" }, tr);
+    const field = (cls, key, el) => { const td = Mock.html("td", { class: cls }, tr); td.append(el); el.dataset.key = `${i}:${key}`; return td; };
+    const text = Mock.html("input", { value: t.text });
+    field("text", "text", text).title = t.text + (t.note ? `\nNote: ${t.note}` : "") + (t.waitsOn.length ? `\nAlso waits on: ${t.waitsOn.join(", ")}` : "");
+    text.addEventListener("change", () => { if (text.value.trim()) t.text = text.value.trim(); render(); });
+    const who = Mock.html("select", {});
+    for (const [v, l] of [["you", "You"], ["agent", "Agent"], ["run", "On its own"]]) Mock.html("option", { value: v, text: l, selected: v === t.owner }, who);
+    field("w-who", "who", who);
+    who.addEventListener("change", () => { t.owner = who.value; render(); });
+    const est = Mock.html("input", { value: Mock.shortEst(t.estimate), size: 5 });
+    const estTd = field("num w-est", "est", est);
+    est.addEventListener("change", () => {
+      const v = parseEst(est.value);
+      if (v === null || v < 1) { estTd.classList.add("err"); extra = `"${est.value}" isn't an estimate. Try 45m, 1h30 or 2h.`; Mock.showChanges(orig, tasks, now, extra); return; }
+      t.estimate = v; extra = null; render();
+    });
+    const after = Mock.html("input", { value: tasks.filter((o) => o.blocks.includes(t.id)).map((o) => rowOf[o.id]).join(", "), size: 7, placeholder: "—" });
+    const afterTd = field("num w-after", "after", after);
+    if (t.waitsOn.length) after.placeholder = "";
+    after.addEventListener("change", () => {
+      const nums = after.value.split(/[,\s]+/).filter(Boolean).map(Number);
+      if (nums.some((n) => !Number.isInteger(n) || !tasks[n - 1] || n === i + 1)) { afterTd.classList.add("err"); extra = `"After" takes row numbers of other tasks, such as "3, 5".`; Mock.showChanges(orig, tasks, now, extra); return; }
+      const want = nums.map((n) => tasks[n - 1].id);
+      const prev = tasks.filter((o) => o.blocks.includes(t.id)).map((o) => o.id);
+      for (const id of prev) if (!want.includes(id)) { const o = tasks.find((x) => x.id === id); o.blocks = o.blocks.filter((b) => b !== t.id); }
+      for (const id of want) if (!prev.includes(id)) {
+        if (Mock.wouldLoop(tasks, id, t.id)) { extra = `Refused: row ${rowOf[id]} before row ${i + 1} would make a loop.`; render(); return; }
+        tasks.find((x) => x.id === id).blocks.push(t.id);
+      }
+      extra = null; render();
+    });
+    const status = Mock.html("select", {});
+    for (const [v, l] of [["", "—"], ["doing", "Doing"], ["done", "Done"]]) Mock.html("option", { value: v, text: l, selected: (t.status ?? "") === v }, status);
+    field("w-status", "status", status);
+    status.addEventListener("change", () => {
+      t.status = status.value || null;
+      if (t.status === "done" && !t.done) t.done = [at[t.id].start, at[t.id].end];
+      render();
+    });
+    const a = at[t.id];
+    Mock.html("td", { class: "calc", text: t.status === "done" ? Mock.when(a.start) : Mock.when(a.start) }, tr);
+    Mock.html("td", { class: "calc", text: Mock.when(a.end) + (a.segs.length > 1 ? ` (${a.segs.length}×)` : "") }, tr);
+    const xtd = Mock.html("td", {}, tr);
+    const x = Mock.html("button", { class: "x", type: "button", text: "×", title: "Remove this task" }, xtd);
+    x.addEventListener("click", () => { for (const o of tasks) o.blocks = o.blocks.filter((b) => b !== t.id); tasks.splice(i, 1); render(); });
+    const colour = { done: "#ced4da", ready: "#40c057", blocked: "#ff8787" }[st];
+    for (const m of HOURS) {
+      const d = Math.floor(m / Mock.DAY);
+      const youWorks = Mock.windows("you", d).some(([p, q]) => m >= p && m < q);
+      const td = Mock.html("td", { class: "cell" + (t.owner === "you" && !youWorks ? " off" : "") + (m === Math.floor(now / 60) * 60 ? " now" : "") }, tr);
+      const used = a.segs.reduce((n, [p, q]) => n + Math.max(0, Math.min(q, m + 60) - Math.max(p, m)), 0);
+      if (!used) continue;
+      if (t.kind === "decision" || t.kind === "goal") {
+        if (a.start >= m && a.start < m + 60) Mock.html("b", { text: t.kind === "goal" ? "◆" : "◇" }, td);
+        continue;
+      }
+      Mock.html("i", { style: `background:${colour};opacity:${0.35 + 0.65 * (used / 60)}` }, td);
+    }
+  });
+  const goal = tasks.find((t) => t.kind === "goal");
+  const yours = tasks.filter((t) => t.owner === "you" && t.status !== "done").reduce((n, t) => n + t.estimate * (1 - t.progress), 0);
+  Mock.html("div", { class: "foot", html:
+    `<span>Goal finishes <b>${goal ? Mock.when(at[goal.id].end) : "—"}</b></span><span>Your hours left <b>${Mock.fmtEst(yours)}</b></span><span>Chain that sets the finish: <b>${[...crit].map((id) => rowOf[id]).sort((a, b) => a - b).join(" → ")}</b></span><span>Row 16 also waits on <b>${Mock.esc(tasks.find((t) => t.waitsOn.length)?.waitsOn.join(", ") ?? "—")}</b></span>` }, board);
+  Mock.showChanges(orig, tasks, now, extra);
+  if (focusKey) { board.querySelector(`[data-key="${focusKey}"]`)?.focus(); board.querySelector(`[data-key="${focusKey}"]`)?.select?.(); focusKey = null; }
+}
+
+// Keep the cursor in the sheet across redraws: remember the field that had focus, and Tab or Enter moves on.
+board.addEventListener("focusin", (e) => { board.dataset.last = e.target.dataset.key ?? ""; });
+board.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.tagName === "INPUT") {
+    const [r, k] = e.target.dataset.key.split(":");
+    focusKey = `${+r + 1}:${k}`;
+    e.target.blur();
+    setTimeout(() => board.querySelector(`[data-key="${focusKey}"]`)?.focus(), 0);
+  }
+});
+document.querySelector("#reset").addEventListener("click", () => { tasks = Mock.load(PLAN); extra = null; render(); });
+render();
+</script>
+</body>
+</html>

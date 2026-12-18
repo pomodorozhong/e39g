@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Gantt directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  h1 { font-size: 28px; margin: 18px 0 4px; }
+  .sub { color: var(--muted); max-width: 80ch; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 18px; }
+  .dir { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; color: var(--ink); text-decoration: none; }
+  .dir:hover { border-color: var(--accent); }
+  .dir picture img { width: 100%; height: 230px; object-fit: cover; object-position: top left; display: block; border-bottom: 1px solid var(--line); }
+  .dir .body { padding: 12px 16px 14px; }
+  .dir h2 { margin: 0 0 4px; font-size: 18px; }
+  .dir h2 .num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: 13px; margin-right: 6px; vertical-align: 2px; }
+  .dir p { margin: 0 0 6px; font-size: 14px; }
+  .dir .pm { font-size: 13px; color: var(--muted); }
+  .dir .pm b { color: var(--ink); }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; background: var(--panel); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+  td:first-child { font-weight: 700; white-space: nowrap; }
+  .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; margin-top: 8px; }
+  section { margin-top: 28px; }
+  section h2 { font-size: 20px; margin: 0 0 6px; }
+  ol li { margin: 6px 0; max-width: 90ch; }
+  .top { padding-top: 16px; }
+</style>
+</head>
+<body>
+<header class="top"><span class="spacer"></span><button id="theme" type="button">Auto theme</button></header>
+<h1>Five directions for the Gantt template</h1>
+<p class="sub">Mockups for picking a direction, not the template. Each page draws the same sample plan (a made-up copy of a real working-order table: who does what, rough estimates, what blocks what, unattended runs, "any time" filler and one hidden blocker), lets you edit it, and lists what <code>e39g read</code> would report. Times are worked out from the estimates, the blockers and when each worker can work; you work weekday evenings and weekend days. Boards are drawn in Excalidraw's palette, and in dark mode through Excalidraw's own dark filter, so dark mode here is what the drawing would look like in e39g's editor.</p>
+
+<div class="grid">
+  <a class="dir" href="classic.html">
+    <picture><source srcset="screenshots/classic-board-dark.png" media="(prefers-color-scheme: dark)" /><img src="screenshots/classic-board-light.png" alt="Direction 1, bars and arrows" /></picture>
+    <div class="body"><h2><span class="num">1</span>Bars and arrows</h2><p>The classic Gantt: task list on the left, one bar per row, finish-to-start arrows.</p><p class="pm"><b>For:</b> familiar, exact, every arrow clear. <b>Against:</b> tall, and who is the bottleneck doesn't show.</p></div>
+  </a>
+  <a class="dir" href="lanes.html">
+    <picture><source srcset="screenshots/lanes-board-dark.png" media="(prefers-color-scheme: dark)" /><img src="screenshots/lanes-board-light.png" alt="Direction 2, lanes by who" /></picture>
+    <div class="body"><h2><span class="num">2</span>Lanes by who</h2><p>A lane each for you, agents and unattended runs; arrows only where work changes hands; decisions as flags on a rail.</p><p class="pm"><b>For:</b> shows your evenings as the bottleneck, and your spare time. <b>Against:</b> same-lane blockers are hidden.</p></div>
+  </a>
+  <a class="dir" href="cards.html">
+    <picture><source srcset="screenshots/cards-board-dark.png" media="(prefers-color-scheme: dark)" /><img src="screenshots/cards-board-light.png" alt="Direction 3, sittings of cards" /></picture>
+    <div class="body"><h2><span class="num">3</span>Sittings of cards</h2><p>No time scale: one kanban frame per sitting of yours, sticky-note cards in run order, blockers as "after 3" chips.</p><p class="pm"><b>For:</b> reuses kanban almost whole; full words on every card. <b>Against:</b> no lengths, no lines.</p></div>
+  </a>
+  <a class="dir" href="grid.html">
+    <picture><source srcset="screenshots/grid-board-dark.png" media="(prefers-color-scheme: dark)" /><img src="screenshots/grid-board-light.png" alt="Direction 4, plan sheet" /></picture>
+    <div class="body"><h2><span class="num">4</span>Plan sheet</h2><p>A spreadsheet of typed fields with an hour-cell strip beside it, and the chain that sets the finish marked.</p><p class="pm"><b>For:</b> densest and most exact; matches the table it came from. <b>Against:</b> a poor fit for Excalidraw.</p></div>
+  </a>
+  <a class="dir" href="calendar.html">
+    <picture><source srcset="screenshots/calendar-board-dark.png" media="(prefers-color-scheme: dark)" /><img src="screenshots/calendar-board-light.png" alt="Direction 5, week calendar" /></picture>
+    <div class="body"><h2><span class="num">5</span>Week calendar</h2><p>Days across, hours down, a narrow column per worker; colour is who; arrows only when you click.</p><p class="pm"><b>For:</b> answers "what am I doing on Saturday at 10?". <b>Against:</b> hides the structure, about a week at most.</p></div>
+  </a>
+</div>
+
+<section>
+  <h2>How they differ</h2>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>1 Bars and arrows</th><th>2 Lanes by who</th><th>3 Sittings of cards</th><th>4 Plan sheet</th><th>5 Week calendar</th></tr>
+    <tr><td>Layout</td><td>One row per task, time across</td><td>One lane per worker, time across</td><td>One frame per sitting, no time scale</td><td>Table rows, hour cells across</td><td>Days across, hours down</td></tr>
+    <tr><td>Blockers</td><td>Every one as an elbow arrow</td><td>Arrows for handovers only</td><td>"after 3" chips, lit on hover</td><td>Row numbers in an "After" column</td><td>Hidden; drawn for the clicked block</td></tr>
+    <tr><td>Decisions and goal</td><td>Diamonds in their rows</td><td>Flags on a rail along the top</td><td>Bars across a frame</td><td>Diamonds in the strip</td><td>All-day chips</td></tr>
+    <tr><td>Editing</td><td>Drag bars, edges and arrows</td><td>Drag bars along and between lanes</td><td>Drag cards between frames, edit words</td><td>Type into fields</td><td>Drag blocks and edges, across days and columns</td></tr>
+    <tr><td>Colour means</td><td>Status</td><td>Status</td><td>Nothing (grey); who is a corner tag</td><td>Status</td><td>Who; status is a mark</td></tr>
+    <tr><td>Tone</td><td>Engineering chart</td><td>Sticky notes on a timeline</td><td>Kanban board</td><td>Ledger</td><td>Calendar app</td></tr>
+    <tr><td>Fit with Excalidraw</td><td>Good</td><td>Good</td><td>Best: it's kanban</td><td>Poor</td><td>Fair: arrows can't hide on click</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Questions for you</h2>
+  <ol>
+    <li><b>Which direction</b>, or which mix? For example, lanes (2) with the classic chart's arrows (1), or cards (3) with a length bar on each card.</li>
+    <li><b>Stored or worked-out dates?</b> These mockups work every start and finish out from estimates, blockers and when each worker can work, as the dependencies template works its columns out from the arrows. A drag pins "no earlier than". Or should a Gantt store real start dates that you set?</li>
+    <li><b>Your working hours:</b> is a fixed calendar (weekday evenings, weekend days) in the board file enough, or do you want to mark days off and one-off sittings?</li>
+    <li><b>Agents' time:</b> should agents' work queue one at a time, as here, or run side by side like unattended runs?</li>
+    <li><b>One template or two?</b> Should the Gantt be its own template, or a "with times" option on the dependencies template, sharing its board file (<code>blocks</code>, <code>status</code>, groups) and adding <code>estimate</code> and a <code>calendar</code>?</li>
+    <li><b>Colour:</b> status (as in the dependencies template) or who (as in a calendar)?</li>
+    <li><b>Dark mode:</b> Excalidraw's filter turns the pale reds and greens into dark maroon and dark green. Is that fine, or should the template pick colours that come through the filter brighter?</li>
+  </ol>
+</section>
+<script>
+  // Same theme switch as the direction pages: auto, light, dark.
+  (function () {
+    const btn = document.querySelector("#theme");
+    const apply = (v) => {
+      if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+      btn.textContent = v === "light" ? "Light" : v === "dark" ? "Dark" : "Auto theme";
+      document.querySelectorAll("picture").forEach((p) => {
+        const img = p.querySelector("img"), src = p.querySelector("source");
+        const dark = v ? v === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        src.media = v ? "not all" : "(prefers-color-scheme: dark)";
+        img.src = img.src.replace(/-(light|dark)\.png$/, dark ? "-dark.png" : "-light.png");
+      });
+    };
+    let saved = null;
+    try { saved = localStorage.getItem("e39g-gantt-theme"); } catch {}
+    apply(saved);
+    btn.addEventListener("click", () => {
+      const cur = document.documentElement.dataset.theme ?? null;
+      const next = cur === null ? "light" : cur === "light" ? "dark" : null;
+      try { next ? localStorage.setItem("e39g-gantt-theme", next) : localStorage.removeItem("e39g-gantt-theme"); } catch {}
+      apply(next);
+    });
+  })();
+</script>
+</body>
+</html>
