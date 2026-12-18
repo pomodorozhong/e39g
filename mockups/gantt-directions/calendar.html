@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Week calendar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .board { padding: 10px 12px 14px; }
+  .cal { position: relative; user-select: none; }
+  .dayhead { position: absolute; top: 0; height: 26px; font-weight: 800; font-size: 15px; padding-left: 4px; }
+  .dayhead small { font-weight: 600; color: #868e96; font-size: 12px; }
+  .subhead { position: absolute; top: 26px; height: 18px; font-size: 11px; color: #868e96; font-weight: 700; text-align: center; }
+  .allday { position: absolute; border-bottom: 1.5px solid #1e1e1e; }
+  .chip { position: absolute; height: 22px; border-radius: 11px; padding: 0 9px; font-size: 11.5px; font-weight: 800; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1.5px solid #1e1e1e; background: #fff; cursor: pointer; }
+  .chip.goal { background: #1e1e1e; color: #fff; }
+  .chip.blocked::before { content: "⏳ "; }
+  .chip.ready::before { content: "● "; color: #2f9e44; }
+  .col { position: absolute; border-left: 1px solid #e9ecef; }
+  .col.dayline { border-left: 1.5px solid #adb5bd; }
+  .off { position: absolute; background: repeating-linear-gradient(45deg, #f1f3f5 0 4px, #f8f9fa 4px 8px); }
+  .hour { position: absolute; left: 0; font-size: 10.5px; color: #868e96; width: 44px; text-align: right; transform: translateY(-7px); }
+  .hline { position: absolute; border-top: 1px solid #f1f3f5; }
+  .night { position: absolute; background: #e9ecef; font-size: 10px; color: #868e96; display: grid; place-items: center; }
+  .ev { position: absolute; border-radius: 5px; padding: 3px 6px; font-size: 11.5px; line-height: 1.2; overflow: hidden; cursor: grab; border-left: 4px solid; }
+  .ev.you { background: #d0ebff; border-color: #1971c2; }
+  .ev.agent { background: #e5dbff; border-color: #6741d9; }
+  .ev.run { background: #fff3bf; border-color: #f08c00; }
+  .ev.done { opacity: 0.45; }
+  .ev.blocked .t::before { content: "⏳ "; }
+  .ev.ready .t::before { content: "● "; color: #2f9e44; }
+  .ev.doing { box-shadow: inset 0 0 0 2px #2f9e44; }
+  .ev .t { font-weight: 800; }
+  .ev .m { color: #495057; font-size: 10.5px; }
+  .ev .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; cursor: ns-resize; }
+  .ev.sel { box-shadow: 0 0 0 2.5px #1e1e1e; z-index: 3; }
+  .ev.up { box-shadow: 0 0 0 2.5px #f08c00; z-index: 2; }
+  .ev.down { box-shadow: 0 0 0 2.5px #1971c2; z-index: 2; }
+  .ev.pinned::after { content: "📌"; position: absolute; right: 3px; top: 2px; font-size: 10px; }
+  .nowline { position: absolute; border-top: 2px solid #e03131; z-index: 4; pointer-events: none; }
+  .nowline span { position: absolute; left: -2px; top: -9px; font-size: 10px; color: #e03131; font-weight: 800; background: #fff; padding: 0 2px; }
+  svg.links { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+  .hint { font-size: 12.5px; color: #495057; margin: 0 0 8px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="boardwrap"><div class="board" id="board"></div></div>
+<script src="plan.js"></script>
+<script src="core.js"></script>
+<script>
+Mock.page({
+  n: 5,
+  title: "Week calendar",
+  idea: "The plan as a week in a calendar app: days across, hours down, and each day split into three narrow columns for you, agents and runs on their own. Colour means who, as in a calendar, and a small mark means status (● can start, ⏳ waits). Hours you can't work are hatched. Decisions and the goal are all-day chips at the top of their day. Arrows stay hidden until you click a block.",
+  strengths: [
+    "Answers \"what am I doing on Saturday at 10?\" directly, like the calendar you already use.",
+    "Your free and blocked hours are the background, so an evening with no room shows as hatching.",
+    "Calm: no arrows unless you ask, so a big plan doesn't turn into a web.",
+    "Long tasks are tall and short ones short, but every block has its words written in it.",
+  ],
+  tradeoffs: [
+    "Hides the dependency structure until you click; it doesn't show why Saturday starts late.",
+    "Only about a week fits; a plan over a month needs paging.",
+    "Three narrow columns per day leave little room for words in a 15-minute block.",
+    "Colour is spent on who, so status needs marks, unlike the other directions and the dependencies template.",
+  ],
+  drawing: [
+    "Days are frames and hours are locked lines; a block's top edge is its start and its height its estimate.",
+    "Dragging a block down or to another day pins its start; dragging its bottom edge changes the estimate; dragging it into another person's column hands it over.",
+    "Arrows are kept in the board file and drawn only when asked (<code>e39g draft --arrows</code>), since an editor can't hide them on click.",
+  ],
+  howTo: "click a block to see what it waits on (orange) and what waits on it (blue), drag a block to another time, day or column, and drag its bottom edge to change the estimate.",
+});
+
+const orig = Mock.load(PLAN);
+let tasks = Mock.load(PLAN);
+let extra = null;
+let selected = null;
+const now = Mock.now();
+const board = document.querySelector("#board");
+const DAYS = [1, 2, 3]; // Fri to Sun: the done task on Thursday falls off the start of the view
+const OWN = ["you", "agent", "run"];
+const GUT = 48, SUBW = 130, DAYW = SUBW * 3 + 8, TOP = 50, ALLDAY = 58, PXH = 46, NIGHT = 8 * 60, NIGHTH = 22;
+const Y0 = TOP + ALLDAY;
+const yOf = (mod) => Y0 + (mod < NIGHT ? (mod / NIGHT) * NIGHTH : NIGHTH + ((mod - NIGHT) / 60) * PXH);
+const modOf = (y) => { const r = y - Y0; return r < NIGHTH ? (r / NIGHTH) * NIGHT : NIGHT + ((r - NIGHTH) / PXH) * 60; };
+const xOf = (d, owner) => GUT + DAYS.indexOf(d) * DAYW + 4 + OWN.indexOf(owner) * SUBW;
+const H = yOf(Mock.DAY) + 6;
+
+function render() {
+  const { at } = Mock.schedule(tasks, now);
+  board.innerHTML = "";
+  Mock.html("div", { class: "legend", style: "color:#495057;margin:0 0 6px", html:
+    `<span><i style="background:#d0ebff;border-left:3px solid #1971c2"></i>You</span><span><i style="background:#e5dbff;border-left:3px solid #6741d9"></i>Agents</span><span><i style="background:#fff3bf;border-left:3px solid #f08c00"></i>Runs on its own</span><span><b style="color:#2f9e44">●</b> can start now</span><span>⏳ waits on something</span><span><i style="background:repeating-linear-gradient(45deg,#e9ecef 0 3px,#fff 3px 6px)"></i>Hours you can't work</span><span>📌 pinned</span>` }, board);
+  const hint = Mock.html("div", { class: "hint" }, board);
+  const cal = Mock.html("div", { class: "cal", style: `width:${GUT + DAYS.length * DAYW}px;height:${H}px` }, board);
+
+  for (const d of DAYS) {
+    const x = GUT + DAYS.indexOf(d) * DAYW;
+    Mock.html("div", { class: "dayhead", style: `left:${x}px;width:${DAYW}px`, html: `${Mock.dayLabel(d)} Dec <small>${Mock.isWeekend(d) ? "weekend" : ""}</small>` }, cal);
+    OWN.forEach((o, k) => Mock.html("div", { class: "subhead", style: `left:${x + 4 + k * SUBW}px;width:${SUBW}px`, text: { you: "You", agent: "Agents", run: "On its own" }[o] }, cal));
+    Mock.html("div", { class: "col dayline", style: `left:${x}px;top:0;height:${H}px` }, cal);
+    // Hours you can't work, in your column.
+    let cur = 0;
+    const offs = [];
+    for (const [a, b] of Mock.windows("you", d)) { offs.push([cur, a - d * Mock.DAY]); cur = b - d * Mock.DAY; }
+    offs.push([cur, Mock.DAY]);
+    for (const [a, b] of offs) if (b > a) Mock.html("div", { class: "off", style: `left:${x + 4}px;width:${SUBW - 2}px;top:${yOf(a)}px;height:${yOf(b) - yOf(a)}px` }, cal);
+    Mock.html("div", { class: "allday", style: `left:${x}px;width:${DAYW}px;top:${TOP}px;height:${ALLDAY - 4}px` }, cal);
+  }
+  Mock.html("div", { class: "night", style: `left:${GUT}px;width:${DAYS.length * DAYW}px;top:${Y0}px;height:${NIGHTH}px`, text: "00:00 to 08:00, squeezed" }, cal);
+  for (let h = 8; h <= 24; h += 1) {
+    const y = yOf(h * 60);
+    Mock.html("div", { class: "hline", style: `left:${GUT}px;width:${DAYS.length * DAYW}px;top:${y}px` }, cal);
+    if (h % 2 === 0 && h < 24) Mock.html("div", { class: "hour", style: `top:${y}px`, text: `${h}:00` }, cal);
+  }
+  const nd = Math.floor(now / Mock.DAY);
+  if (DAYS.includes(nd)) {
+    const nl = Mock.html("div", { class: "nowline", style: `left:${GUT + DAYS.indexOf(nd) * DAYW}px;width:${DAYW}px;top:${yOf(now % Mock.DAY)}px` }, cal);
+    Mock.html("span", { text: "Now" }, nl);
+  }
+
+  const els = {};
+  // All-day chips for decisions and the goal.
+  const chipsByDay = {};
+  for (const t of tasks) {
+    if (t.kind !== "decision" && t.kind !== "goal") continue;
+    const a = at[t.id], d = Math.floor(a.start / Mock.DAY);
+    if (!DAYS.includes(d)) continue;
+    const k = (chipsByDay[d] = (chipsByDay[d] ?? 0) + 1) - 1;
+    const st = Mock.state(t, tasks);
+    const x = GUT + DAYS.indexOf(d) * DAYW + 4 + (k % 2) * (DAYW / 2 - 2);
+    const y = TOP + 3 + Math.floor(k / 2) * 26;
+    const chip = Mock.html("div", { class: `chip ${t.kind === "goal" ? "goal" : st}`, style: `left:${x}px;top:${y}px;max-width:${DAYW / 2 - 8}px`, text: `${t.kind === "goal" ? "◆ " : "◇ "}${Mock.clock(a.start)} ${t.text}`, title: `${t.text}\n${Mock.when(a.start)} · ${Mock.fmtEst(t.estimate)} of ${Mock.OWNER[t.owner]}` }, cal);
+    chip.addEventListener("click", () => { selected = selected === t.id ? null : t.id; render(); });
+    (els[t.id] ??= []).push(chip);
+  }
+
+  // Blocks.
+  for (const t of tasks) {
+    if (t.kind === "decision") continue;
+    const a = at[t.id];
+    const st = Mock.state(t, tasks);
+    a.segs.forEach(([p, q], k) => {
+      const d = Math.floor(p / Mock.DAY);
+      if (!DAYS.includes(d)) return;
+      const y1 = yOf(p - d * Mock.DAY), y2 = yOf(Math.min(q, (d + 1) * Mock.DAY) - d * Mock.DAY);
+      const ev = Mock.html("div", { class: `ev ${t.owner} ${st}${t.status === "done" ? " done" : ""}${t.status === "doing" ? " doing" : ""}${t.notBefore !== null && k === 0 ? " pinned" : ""}${selected === t.id ? " sel" : ""}`, style: `left:${xOf(d, t.owner) + 1}px;width:${SUBW - 4}px;top:${y1 + 1}px;height:${Math.max(16, y2 - y1 - 2)}px`, "data-id": t.id }, cal);
+      Mock.html("div", { class: "t", text: (a.segs.length > 1 ? `(${k + 1}/${a.segs.length}) ` : "") + t.text }, ev);
+      if (y2 - y1 > 44) Mock.html("div", { class: "m", text: `${Mock.clock(p)}–${Mock.clock(q)} · ${Mock.shortEst(t.estimate)}${t.note ? " · " + t.note : ""}` }, ev);
+      ev.title = `${t.text}\n${Mock.when(p)} to ${Mock.when(q)} · ${Mock.fmtEst(t.estimate)}` + (t.waitsOn.length ? `\nAlso waits on: ${t.waitsOn.join(", ")}` : "");
+      (els[t.id] ??= []).push(ev);
+      if (t.status === "done") { ev.addEventListener("click", () => { selected = t.id; render(); }); return; }
+      if (k === 0 && !t.split) {
+        const grip = Mock.html("div", { class: "grip", title: "Drag to change the estimate" }, ev);
+        grip.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          const h0 = ev.offsetHeight;
+          Mock.drag(e, {
+            move(dx, dy) { ev.style.height = Math.max(12, h0 + dy) + "px"; },
+            end(dx, dy) {
+              const newEnd = Mock.snap(modOf(y2 + dy), 5) + d * Mock.DAY;
+              const est = Math.max(5, t.estimate + (newEnd - q));
+              if (est !== t.estimate) t.estimate = est;
+              extra = null; render();
+            },
+          });
+        });
+      }
+      ev.addEventListener("pointerdown", (e) => {
+        Mock.drag(e, {
+          move(dx, dy) { ev.style.transform = `translate(${dx}px,${dy}px)`; ev.style.zIndex = 9; },
+          end(dx, dy) {
+            ev.style.transform = "";
+            if (Math.abs(dx) < 4 && Math.abs(dy) < 4) { selected = selected === t.id ? null : t.id; render(); return; }
+            const cx = xOf(d, t.owner) + SUBW / 2 + dx;
+            const di = Math.max(0, Math.min(DAYS.length - 1, Math.floor((cx - GUT) / DAYW)));
+            const oi = Math.max(0, Math.min(2, Math.floor((cx - GUT - di * DAYW - 4) / SUBW)));
+            const startMod = Mock.snap(Math.max(0, modOf(y1 + dy)));
+            if (OWN[oi] !== t.owner) t.owner = OWN[oi];
+            if (Math.abs(dy) >= 4 || di !== DAYS.indexOf(d)) t.notBefore = Math.max(now, DAYS[di] * Mock.DAY + startMod);
+            extra = null; render();
+          },
+        });
+      });
+    });
+  }
+
+  // What the selected task waits on and what waits on it.
+  if (selected) {
+    const t = tasks.find((o) => o.id === selected);
+    if (t) {
+      const ups = tasks.filter((o) => o.blocks.includes(t.id));
+      const downs = tasks.filter((o) => t.blocks.includes(o.id));
+      ups.forEach((o) => els[o.id]?.forEach((e) => e.classList.add("up")));
+      downs.forEach((o) => els[o.id]?.forEach((e) => e.classList.add("down")));
+      const s = Mock.svg("svg", { class: "links", width: cal.offsetWidth || GUT + DAYS.length * DAYW, height: H }, cal);
+      const mk = Mock.svg("marker", { id: "hc", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto" }, Mock.svg("defs", {}, s));
+      Mock.svg("path", { d: "M0 0 L10 5 L0 10 z", fill: "#1e1e1e" }, mk);
+      const box = (id, last) => { const l = els[id]; if (!l?.length) return null; const e = last ? l[l.length - 1] : l[0]; return { x: e.offsetLeft + e.offsetWidth / 2, top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight }; };
+      const line = (a, b, col) => {
+        if (!a || !b) return;
+        const y1 = a.bottom, y2 = b.top;
+        Mock.svg("path", { d: `M${a.x} ${y1} C${a.x} ${y1 + 30} ${b.x} ${y2 - 30} ${b.x} ${y2 - 1}`, fill: "none", stroke: col, "stroke-width": 2, "marker-end": "url(#hc)" }, s);
+      };
+      ups.forEach((o) => line(box(o.id, true), box(t.id, false), "#f08c00"));
+      downs.forEach((o) => line(box(t.id, true), box(o.id, false), "#1971c2"));
+      hint.textContent = `"${t.text}" waits on ${ups.length ? ups.map((o) => `"${o.text}"`).join(", ") : "nothing"}${t.waitsOn.length ? ` and ${t.waitsOn.join(", ")}` : ""}; ${downs.length ? downs.map((o) => `"${o.text}"`).join(", ") + (downs.length > 1 ? " wait" : " waits") : "nothing waits"} on it.`;
+    }
+  } else hint.textContent = "Click a block or a chip to see what it waits on.";
+  Mock.showChanges(orig, tasks, now, extra);
+}
+
+document.querySelector("#reset").addEventListener("click", () => { tasks = Mock.load(PLAN); extra = null; selected = null; render(); });
+selected = "listen-set";
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<title>Bars and arrows</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .gantt { display: grid; grid-template-columns: 340px 1fr; min-width: 0; }
+  .tasks { border-right: 1.5px solid var(--x-ink); }
+  .tasks .row, .tasks .head { display: grid; grid-template-columns: 40px 1fr 62px 48px; align-items: center; height: var(--row); padding: 0 8px; font-size: 13px; border-bottom: 1px solid var(--x-grid); }
+  .tasks .head { height: var(--head); font-weight: 700; color: var(--x-faint); font-size: 12px; align-items: end; padding-bottom: 6px; }
+  .tasks .row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+  .tasks .row.done .t { color: var(--x-faint); text-decoration: line-through; text-decoration-color: #adb5bd; }
+  .tasks .row .who { color: var(--x-faint); font-size: 12px; }
+  .tasks .row .est { text-align: right; font-variant-numeric: tabular-nums; }
+  .tasks .row.hl, .chart .hl { background: #f1f3f5; }
+  .chartwrap { overflow-x: auto; }
+  .chart text { font-family: Nunito, ui-rounded, system-ui, sans-serif; }
+  .bar { cursor: grab; }
+  .bar:active { cursor: grabbing; }
+  .edge { cursor: ew-resize; }
+  .knob { cursor: crosshair; opacity: 0; }
+  .barg:hover .knob { opacity: 1; }
+  .dep { cursor: pointer; }
+  .dep:hover path { stroke: var(--x-red-ink); stroke-width: 2.5; }
+  .pin { cursor: pointer; }
+  .zoom { display: flex; gap: 6px; margin: 0 0 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .zoom button.on { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="zoom">Zoom: <button type="button" data-z="14">Whole plan</button><button type="button" data-z="24" class="on">Evenings</button><button type="button" data-z="44">Quarter hours</button></div>
+<div class="boardwrap"><div class="board" id="board"></div></div>
+<script src="plan.js"></script>
+<script src="core.js"></script>
+<script>
+const ROW = 34, HEAD = 46;
+document.documentElement.style.setProperty("--row", ROW + "px");
+document.documentElement.style.setProperty("--head", HEAD + "px");
+Mock.page({
+  n: 1,
+  title: "Bars and arrows",
+  idea: "The classic Gantt chart: one row per task with the task list down the left, bars on a time line to the right, and finish-to-start arrows between them. Bars are coloured like the dependencies template: green can start now, red waits on something, grey is done. Decisions are diamonds, the goal is a black diamond.",
+  strengths: [
+    "Everyone has seen one, so it needs no explaining.",
+    "Every task gets its own row, so nothing overlaps and every arrow has a clear start and end.",
+    "Shows the length of each task and the gaps between them at a glance, such as the wait from Friday night to Saturday morning.",
+  ],
+  tradeoffs: [
+    "Who does what is only a column of text: you can't see at a glance that you are the bottleneck.",
+    "Tall: one row per task. 16 tasks fit; 60 would need scrolling both ways.",
+    "Five-minute decisions are slivers, which is why they are diamonds.",
+  ],
+  drawing: [
+    "Each bar is a rectangle whose left edge is its start and width its estimate; the rows and the time scale are locked.",
+    "Dragging a bar sideways pins its start; dragging its right edge changes the estimate; an arrow drawn between two bars is a new blocker.",
+    "Excalidraw can only drag freely, so a bar dragged up or down a row would mean nothing, and <code>read</code> would say so.",
+  ],
+  howTo: "drag a bar sideways to pin when it starts, drag its right edge to change the estimate, drag from the dot at a bar's right end onto another bar to add a blocker, click an arrow to remove it, and click a pin to unpin.",
+});
+
+const orig = Mock.load(PLAN);
+let tasks = Mock.load(PLAN);
+let pxPerHour = 24;
+let extra = null;
+const now = Mock.now();
+const board = document.querySelector("#board");
+
+function render() {
+  const sch = Mock.schedule(tasks, now);
+  const at = sch.at;
+  const lastEnd = Math.max(...Object.values(at).map((a) => a.end));
+  const from = Mock.toMin("2026-12-17T18:00");
+  const to = Math.max(Mock.toMin("2026-12-21T00:00"), Math.ceil((lastEnd + 360) / Mock.DAY) * Mock.DAY);
+  const evenings = pxPerHour > 14;
+  const ax = Mock.axis({ from, to, pxPerHour, squeeze: evenings ? 0.12 : 0.25,
+    quiet: (d) => evenings ? [[0, Mock.isWeekend(d) ? 9 * 60 + 30 : 18 * 60 + 30]] : [[0, Mock.NIGHT_END]] });
+  const H = HEAD + tasks.length * ROW + 16;
+  board.innerHTML = "";
+  const legend = Mock.html("div", { class: "legend", style: "padding:10px 12px 0;margin:0;color:#495057", html:
+    `<span><i style="background:var(--x-green)"></i>Can start now</span><span><i style="background:var(--x-green);outline:2.5px solid var(--x-green-ink)"></i>In progress</span><span><i style="background:var(--x-red)"></i>Waits on something</span><span><i style="background:var(--x-done)"></i>Done</span><span>◇ Decision</span><span>◆ Goal</span><span style="color:var(--x-red-ink)">┆ Now</span><span>▨ Quiet hours, squeezed</span>` }, board);
+  const g = Mock.html("div", { class: "gantt" }, board);
+  const list = Mock.html("div", { class: "tasks" }, g);
+  Mock.html("div", { class: "head", html: "<span>#</span><span>Task</span><span>Who</span><span style='text-align:right'>Est.</span>" }, list);
+  tasks.forEach((t, i) => {
+    const r = Mock.html("div", { class: "row" + (t.status === "done" ? " done" : ""), "data-i": i, title: t.text }, list);
+    Mock.html("span", { text: t.step, style: "color:var(--x-faint)" }, r);
+    Mock.html("span", { class: "t", text: t.text }, r);
+    Mock.html("span", { class: "who", text: { you: "You", agent: "Agent", run: "On its own" }[t.owner] }, r);
+    Mock.html("span", { class: "est", text: Mock.shortEst(t.estimate) }, r);
+  });
+  const wrap = Mock.html("div", { class: "chartwrap" }, g);
+  const s = Mock.svg("svg", { class: "chart", width: ax.width, height: H }, wrap);
+  const defs = Mock.svg("defs", {}, s);
+  const pat = Mock.svg("pattern", { id: "hatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
+  Mock.svg("line", { x1: 0, y1: 0, x2: 0, y2: 6, stroke: "#dee2e6", "stroke-width": 2 }, pat);
+  const mk = Mock.svg("marker", { id: "head", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+  Mock.svg("path", { d: "M0 0 L10 5 L0 10 z", fill: "#1e1e1e" }, mk);
+
+  // Days, nights, hour ticks.
+  for (let d = Math.floor(from / Mock.DAY); d * Mock.DAY < to; d++) {
+    const x0 = ax.x(Math.max(from, d * Mock.DAY));
+    const [qa, qb] = ax.quietRanges(d)[0];
+    const xn = ax.x(Math.max(from, qb));
+    if (xn > ax.x(Math.max(from, qa))) Mock.svg("rect", { x: ax.x(Math.max(from, qa)), y: HEAD, width: xn - ax.x(Math.max(from, qa)), height: H - HEAD, fill: "url(#hatch)" }, s);
+    if (Mock.isWeekend(d)) Mock.svg("rect", { x: xn, y: HEAD, width: ax.x((d + 1) * Mock.DAY) - xn, height: H - HEAD, fill: "#f8f9fa" }, s);
+    if (d * Mock.DAY >= from) Mock.svg("line", { x1: x0, y1: 0, x2: x0, y2: H, stroke: "#adb5bd", "stroke-width": 1.5 }, s);
+    const lx = xn + 6;
+    Mock.svg("text", { x: lx, y: 18, "font-size": 14, "font-weight": 800 }, s).textContent = Mock.dayLabel(d) + " Dec" + (Mock.isWeekend(d) ? " · weekend" : "");
+    const step = pxPerHour >= 40 ? 1 : pxPerHour >= 20 ? 3 : 6;
+    for (let h = 0; h < 24; h += step) {
+      const m = d * Mock.DAY + h * 60;
+      if (m < from || m > to || m < qb) continue;
+      Mock.svg("line", { x1: ax.x(m), y1: HEAD - 8, x2: ax.x(m), y2: H, stroke: "#f1f3f5" }, s);
+      Mock.svg("text", { x: ax.x(m) + 2, y: HEAD - 10, "font-size": 11, fill: "#868e96" }, s).textContent = `${h}:00`;
+    }
+  }
+  Mock.svg("line", { x1: 0, y1: HEAD, x2: ax.width, y2: HEAD, stroke: "#1e1e1e", "stroke-width": 1.5 }, s);
+  tasks.forEach((t, i) => Mock.svg("line", { x1: 0, y1: HEAD + (i + 1) * ROW, x2: ax.width, y2: HEAD + (i + 1) * ROW, stroke: "#f1f3f5" }, s));
+
+  const rowY = (i) => HEAD + i * ROW;
+  const idx = Object.fromEntries(tasks.map((t, i) => [t.id, i]));
+
+  // Arrows first, so bars sit on top.
+  for (const t of tasks) {
+    if (t.status === "done") continue; // a done task no longer blocks anything
+    for (const b of t.blocks) {
+      if (!(b in idx)) continue;
+      const a = at[t.id], c = at[b];
+      const y1 = rowY(idx[t.id]) + ROW / 2, y2 = rowY(idx[b]) + ROW / 2;
+      const x1 = ax.x(a.end), x2 = ax.x(c.start);
+      let d;
+      if (x2 - x1 >= 16) d = `M${x1} ${y1} H${x1 + 8} V${y2} H${x2 - 1}`;
+      else {
+        const yMid = rowY(Math.max(idx[t.id], idx[b])) + (y2 > y1 ? 0 : ROW);
+        d = `M${x1} ${y1} H${x1 + 8} V${yMid} H${x2 - 10} V${y2} H${x2 - 1}`;
+      }
+      const dep = Mock.svg("g", { class: "dep" }, s);
+      Mock.svg("title", {}, dep).textContent = `"${t.text}" blocks "${tasks[idx[b]].text}". Click to remove.`;
+      Mock.svg("path", { d, fill: "none", stroke: "transparent", "stroke-width": 10 }, dep);
+      Mock.svg("path", { d, fill: "none", stroke: "#1e1e1e", "stroke-width": 1.5, "marker-end": "url(#head)", "stroke-linejoin": "round" }, dep);
+      dep.addEventListener("click", () => {
+        t.blocks = t.blocks.filter((x) => x !== b);
+        extra = null;
+        render();
+      });
+    }
+  }
+
+  // Now.
+  Mock.svg("line", { x1: ax.x(now), y1: 24, x2: ax.x(now), y2: H, stroke: "#e03131", "stroke-width": 1.5, "stroke-dasharray": "4 4" }, s);
+  Mock.svg("text", { x: ax.x(now) + 4, y: 34, "font-size": 11, fill: "#e03131", "font-weight": 700 }, s).textContent = "Now";
+
+  tasks.forEach((t, i) => {
+    const a = at[t.id];
+    const st = Mock.state(t, tasks);
+    const fill = { done: "#e9ecef", ready: "#b2f2bb", blocked: "#ffc9c9" }[st];
+    const y = rowY(i) + 7, h = ROW - 14;
+    const grp = Mock.svg("g", { class: "barg" }, s);
+    if (t.kind === "decision" || t.kind === "goal") {
+      const cx = ax.x(t.kind === "goal" ? a.end : a.start), cy = y + h / 2, r = t.kind === "goal" ? 10 : 9;
+      if (t.kind === "goal") Mock.svg("rect", { class: "bar", x: ax.x(a.start), y: y + 3, width: Math.max(3, ax.x(a.end) - ax.x(a.start)), height: h - 6, rx: 2, fill }, grp);
+      const dia = Mock.svg("path", { class: "bar", d: `M${cx} ${cy - r} L${cx + r} ${cy} L${cx} ${cy + r} L${cx - r} ${cy} Z`, fill: t.kind === "goal" ? "#1e1e1e" : fill, stroke: "#1e1e1e", "stroke-width": 1.5 }, grp);
+      Mock.svg("text", { x: cx + r + 6, y: cy + 4, "font-size": 12, "font-weight": 700 }, grp).textContent =
+        (t.kind === "goal" ? "Goal: " : "") + `${t.text.length > 34 ? t.text.slice(0, 32) + "…" : t.text} · ${Mock.clock(a.end)}`;
+      barDrag(dia, t, ax, a);
+    } else {
+      for (const [p, q] of a.segs) {
+        const r = Mock.svg("rect", { class: "bar", x: ax.x(p), y, width: Math.max(4, ax.x(q) - ax.x(p)), height: h, rx: 3, fill, stroke: t.status === "doing" ? "#2f9e44" : "none", "stroke-width": t.status === "doing" ? 2.5 : 0 }, grp);
+        Mock.svg("title", {}, r).textContent = `${t.text}\n${Mock.when(p)} to ${Mock.when(q)}`;
+        barDrag(r, t, ax, a);
+      }
+      if (t.status === "doing" && t.progress) {
+        const [p, q] = a.segs[0];
+        Mock.svg("text", { x: ax.x(p) + 4, y: y + h - 6, "font-size": 10, fill: "#2b8a3e", "font-weight": 700 }, grp).textContent = Math.round(t.progress * 100) + "%";
+      }
+      const lbl = Mock.svg("text", { x: ax.x(a.end) + 14, y: y + h / 2 + 4, "font-size": 12, fill: st === "done" ? "#868e96" : "#1e1e1e" }, grp);
+      lbl.textContent = (a.segs.length > 1 ? `${a.segs.length} sittings · ` : "") + Mock.shortEst(t.estimate) + (t.note ? ` · ${t.note}` : "") + (t.waitsOn.length ? "" : "");
+      if (t.waitsOn.length) {
+        const wx = ax.x(a.end) + 14 + lbl.getComputedTextLength?.() + 8 || ax.x(a.end) + 60;
+        const w = Mock.svg("g", {}, grp);
+        const txt = "Also waits on: " + t.waitsOn.join(", ");
+        Mock.svg("rect", { x: wx, y: y + 1, width: txt.length * 6 + 12, height: h - 2, rx: 9, fill: "#ffc9c9" }, w);
+        Mock.svg("text", { x: wx + 6, y: y + h / 2 + 4, "font-size": 11, fill: "#c92a2a", "font-weight": 700 }, w).textContent = txt;
+      }
+      if (st !== "done" && a.segs.length === 1 && !t.split) {
+        const [p, q] = a.segs[0];
+        const edge = Mock.svg("rect", { class: "edge", x: ax.x(q) - 4, y, width: 8, height: h, fill: "transparent" }, grp);
+        edge.addEventListener("pointerdown", (ev) => {
+          const r0 = grp.querySelector("rect.bar");
+          const w0 = +r0.getAttribute("width");
+          Mock.drag(ev, {
+            move(dx) { r0.setAttribute("width", Math.max(4, w0 + dx)); },
+            end(dx) {
+              const newEnd = Mock.snap(ax.inv(ax.x(q) + dx), 5);
+              const est = Math.max(5, t.estimate + (newEnd - q));
+              if (est !== t.estimate) { t.estimate = est; extra = null; }
+              render();
+            },
+          });
+        });
+      }
+    }
+    if (t.notBefore !== null) {
+      const px = ax.x(t.notBefore);
+      const pin = Mock.svg("g", { class: "pin" }, grp);
+      Mock.svg("title", {}, pin).textContent = `Pinned: starts no earlier than ${Mock.when(t.notBefore)}. Click to unpin.`;
+      Mock.svg("line", { x1: px, y1: y - 4, x2: px, y2: y + h + 4, stroke: "#1971c2", "stroke-width": 2 }, pin);
+      Mock.svg("circle", { cx: px, cy: y - 4, r: 4, fill: "#1971c2" }, pin);
+      pin.addEventListener("click", () => { t.notBefore = null; render(); });
+    }
+    if (st !== "done") {
+      const kx = ax.x(a.end) + 6, ky = y + h / 2;
+      const knob = Mock.svg("circle", { class: "knob", cx: kx, cy: ky, r: 5, fill: "#fff", stroke: "#1e1e1e", "stroke-width": 1.5 }, grp);
+      Mock.svg("title", {}, knob).textContent = "Drag onto another task: this one blocks it.";
+      knob.addEventListener("pointerdown", (ev) => {
+        const line = Mock.svg("line", { x1: kx, y1: ky, x2: kx, y2: ky, stroke: "#1971c2", "stroke-width": 2, "stroke-dasharray": "5 4" }, s);
+        Mock.drag(ev, {
+          move(dx, dy) { line.setAttribute("x2", kx + dx); line.setAttribute("y2", ky + dy); },
+          end(dx, dy) {
+            line.remove();
+            const j = Math.floor((ky + dy - HEAD) / ROW);
+            const target = tasks[j];
+            if (!target || target.id === t.id || t.blocks.includes(target.id)) return;
+            if (Mock.wouldLoop(tasks, t.id, target.id)) { extra = `Refused: "${t.text}" blocking "${target.text}" would make a loop.`; render(); return; }
+            t.blocks.push(target.id);
+            extra = null;
+            render();
+          },
+        });
+      });
+    }
+  });
+  Mock.showChanges(orig, tasks, now, extra);
+  wire();
+}
+
+function barDrag(el, t, ax, a) {
+  if (t.status === "done") return;
+  el.addEventListener("pointerdown", (ev) => {
+    const grp = el.parentNode;
+    Mock.drag(ev, {
+      move(dx) { grp.setAttribute("transform", `translate(${dx},0)`); },
+      end(dx) {
+        grp.removeAttribute("transform");
+        if (Math.abs(dx) < 3) return;
+        t.notBefore = Math.max(now, Mock.snap(ax.inv(ax.x(a.start) + dx)));
+        extra = null;
+        render();
+      },
+    });
+  });
+}
+
+function wire() {
+  // Hovering a row in the list lights up its row in the chart and the other way round.
+  board.querySelectorAll(".tasks .row").forEach((r) => {
+    r.addEventListener("mouseenter", () => r.classList.add("hl"));
+    r.addEventListener("mouseleave", () => r.classList.remove("hl"));
+  });
+}
+
+document.querySelector("#reset").addEventListener("click", () => { tasks = Mock.load(PLAN); extra = null; render(); });
+document.querySelectorAll(".zoom button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".zoom button").forEach((o) => o.classList.toggle("on", o === b));
+  pxPerHour = +b.dataset.z;
+  render();
+}));
+render();
+document.querySelector(".chartwrap").scrollLeft = 0;
+</script>
+</body>
+</html>
