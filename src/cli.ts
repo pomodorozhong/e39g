@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { startEditor } from "./editor/server.js";
 import { formatDependenciesBoard, starterDependenciesBoard } from "./dependencies/board-file.js";
 import { describeBoard, draftDependencies } from "./dependencies/draft.js";
+import { describeChange as describeDependenciesChange, readDependencies } from "./dependencies/read.js";
 import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard } from "./dependencies/schema.js";
 import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
 import { draftKanban } from "./kanban/draft.js";
@@ -114,8 +115,8 @@ async function cmdRead(args: string[]) {
   });
   const [file] = positionals;
   if (!file) throw new UsageError("Name the drawing: e39g read <drawing.excalidraw>");
-  const drawingTemplate = templateOf(await readJson(file));
-  if (drawingTemplate === "dependencies") throw new UsageError("Reading dependencies drawings isn't built yet: this version of e39g can only draft them.");
+  const scene = await readJson(file);
+  if (templateOf(scene) === "dependencies") return readDependenciesDrawing(file, scene, values);
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = (await exists(boardFile)) ? await loadBoard(boardFile) : undefined;
   const result = readKanban(await readJson(file), previous);
@@ -138,6 +139,46 @@ async function cmdRead(args: string[]) {
     for (const w of result.warnings) lines.push(`- ${w}`);
   }
   lines.push("", values["dry-run"] ? `Dry run: ${boardFile} was not changed.` : `Wrote ${boardFile}.`);
+  console.log(lines.join("\n"));
+}
+
+async function readDependenciesDrawing(file: string, scene: unknown, values: { board?: string; "dry-run"?: boolean; json?: boolean }) {
+  const boardFile = values.board ?? sibling(file, ".json");
+  let previous: DependenciesBoard | undefined;
+  if (await exists(boardFile)) {
+    const board = await loadAnyBoard(boardFile);
+    if (board.template !== "dependencies") throw new UsageError(`${boardFile} is a ${board.template} board, but ${file} is a dependencies drawing.`);
+    previous = board;
+  }
+  const result = readDependencies(scene, previous);
+  if (result.loop) {
+    const loop = [...result.loop, result.loop[0]].map((t) => `"${t}"`).join(" → ");
+    if (values.json) console.log(JSON.stringify({ boardFile, written: false, ...result }, null, 2));
+    throw new BoardFileError(`The arrows now form a loop, so none of these tasks could ever start: ${loop}. Delete one of those arrows and read again. ${boardFile} was not changed.`);
+  }
+  const board = parseDependenciesBoard(result.board);
+  const write = !values["dry-run"];
+  if (write) await writeFile(boardFile, formatDependenciesBoard(board));
+  if (values.json) {
+    console.log(JSON.stringify({ boardFile, written: write, ...result, board }, null, 2));
+    return;
+  }
+  const lines: string[] = [];
+  if (result.changes === null) lines.push("No board file to compare with, so this lists no changes.");
+  else if (result.changes.length === 0) lines.push("No changes.");
+  else {
+    lines.push("Changes:");
+    for (const c of result.changes) lines.push(`- ${describeDependenciesChange(c, board, previous)}`);
+  }
+  if (result.meaning.length) {
+    lines.push("", "What this means:");
+    for (const m of result.meaning) lines.push(`- ${m}`);
+  }
+  if (result.warnings.length) {
+    lines.push("", "Warnings:");
+    for (const w of result.warnings) lines.push(`- ${w}`);
+  }
+  lines.push("", write ? `Wrote ${boardFile}.` : `Dry run: ${boardFile} was not changed.`);
   console.log(lines.join("\n"));
 }
 

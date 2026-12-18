@@ -67,7 +67,7 @@ export const elementIds = {
   taskText: (id: string) => `e39g:task-text:${id}`,
   taskTag: (id: string) => `e39g:task-tag:${id}`,
   taskDot: (id: string) => `e39g:task-dot:${id}`,
-  /** Groups a card in progress with its dot, so they move together. */
+  /** Groups a card with its tag and its dot, so they move together. */
   taskGroup: (id: string) => `e39g:card:${id}`,
   blocks: (from: string, to: string) => `e39g:blocks:${from}:${to}`,
   note: (i: number) => `e39g:note:${i}`,
@@ -81,11 +81,23 @@ export type DependenciesE39gData =
   | { kind: "lane"; field: string; id: string | null }
   | { kind: "lane-label"; lane: string | null }
   | { kind: "lane-divider" }
-  | { kind: "task"; id: string; groups?: Record<string, string>; data?: Record<string, unknown> }
+  | { kind: "task"; id: string; groups?: Record<string, string>; data?: Record<string, unknown>; drawn?: DrawnTask }
   | { kind: "task-tag"; task: string }
   | { kind: "task-dot"; task: string }
   | { kind: "blocks" }
   | { kind: "note"; near?: string };
+
+/**
+ * How the draft drew a task: its column, its colour, and the arrows out of it. `e39g read` compares
+ * the drawing with this rather than with the board file, which an earlier read may have rewritten
+ * without the drawing being drawn again.
+ */
+export interface DrawnTask {
+  column: number;
+  readiness: Readiness;
+  /** The tasks this one has an arrow to. */
+  blocks?: string[];
+}
 
 const tag = (data: DependenciesE39gData) => ({ e39g: data });
 
@@ -251,8 +263,11 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
     }
   });
 
-  // Cards: the tag above, then the card and its words, the dot on a task in progress, then its notes.
+  // Cards: the tag above (left unlocked, so its words can be edited), then the card and its words, the dot on a task in progress, then its notes.
   const boxes = new Map<string, ExElement>();
+  const drawn = graph.drawnEdges();
+  const arrowsOut = new Map<string, string[]>();
+  for (const e of drawn) arrowsOut.set(e.from, [...(arrowsOut.get(e.from) ?? []), e.to]);
   const extents = new Map<string, { top: number; bottom: number }>();
   let noteCount = 0;
   lanes.forEach((lane, li) => {
@@ -272,7 +287,6 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
             font,
             width: Math.max(W, estimateTextWidth(task.tag.toUpperCase(), L.tagSize, font)),
             color: st === "done" ? DONE_TAG_INK : TAG_INK,
-            locked: true,
             originalText: task.tag.toUpperCase(),
             customData: tag({ kind: "task-tag", task: task.id }),
           });
@@ -284,7 +298,13 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
         const box = rectangle(elementIds.task(task.id), x, y, W, p.height, {
           fill: FILLS[st],
           stroke: "transparent",
-          customData: tag({ kind: "task", id: task.id, ...(groups ? { groups } : {}), ...(task.data ? { data: task.data } : {}) }),
+          customData: tag({
+            kind: "task",
+            id: task.id,
+            ...(groups ? { groups } : {}),
+            ...(task.data ? { data: task.data } : {}),
+            drawn: { column: c, readiness: st, ...(arrowsOut.has(task.id) ? { blocks: arrowsOut.get(task.id) } : {}) },
+          }),
         });
         box.boundElements = [{ type: "text", id: elementIds.taskText(task.id) }];
         if (groupIds) box.groupIds = groupIds;
@@ -329,7 +349,6 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
 
   // Arrows: out of a card's right side, into the next card's left side, ends spread out,
   // and no horizontal run through another card, its tag or its notes.
-  const drawn = graph.drawnEdges();
   const spread = new Map<string, number>();
   for (const [key, other] of [
     ["from", "to"],
