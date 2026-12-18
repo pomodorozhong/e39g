@@ -10,7 +10,23 @@ e39g keeps two files side by side:
 - **The board file** (`<name>.json`): the board's content in a small, strict format. You write it, and `e39g read` rewrites it after the user's edits. It is the only file you read or write.
 - **The drawing** (`<name>.excalidraw`): the same content as an Excalidraw drawing. `e39g draft` makes it, and the user edits it. Never read or edit its JSON yourself: it is noisy, and `e39g read` already turns it into exact changes.
 
-Check that the CLI is installed with `e39g --help`. If it isn't, point the user to the install steps in the e39g README (https://github.com/pomodorozhong/e39g#install), and stop.
+## Requirements
+
+The `e39g` CLI and Node.js 20 or later. e39g isn't on npm yet, so it's installed from a clone of https://github.com/pomodorozhong/e39g:
+
+```sh
+git clone https://github.com/pomodorozhong/e39g.git
+cd e39g
+npm ci                # also builds dist/
+npm install -g .      # puts the e39g command on PATH
+```
+
+Before step 1, run `e39g --help`. If the command isn't found:
+
+1. Look for an existing clone, such as `~/repo/e39g` or wherever the user keeps repos, with a built `dist/bin.js` in it. If there is one, run e39g as `node <clone>/dist/bin.js` for the rest of the session, and tell the user that `npm install -g .` in the clone would put `e39g` on PATH.
+2. If there's no clone, show the user the install commands above and ask before running them: they clone a repo and install a global command. Stop until it's installed.
+
+Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build step for global installs from git, so the command is broken.
 
 ## 1. Write the board file
 
