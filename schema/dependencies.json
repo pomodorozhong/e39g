@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string",
+      "const": "dependencies"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The board's title, shown above it."
+    },
+    "font": {
+      "description": "The font for all text: \"normal\" (Nunito, the default), \"hand-drawn\" (Excalifont) or \"code\" (Comic Shanns).",
+      "type": "string",
+      "enum": [
+        "normal",
+        "hand-drawn",
+        "code"
+      ]
+    },
+    "groups": {
+      "description": "Group fields, such as owner and pr, each a list of its values.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The name shown for this value, such as on its band."
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "lanes": {
+      "description": "The group field drawn as bands, top to bottom. Left out, the board has one band.",
+      "type": "string"
+    },
+    "tasks": {
+      "default": [],
+      "description": "The tasks. File order breaks ties in the layout.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the task is, in a few words."
+          },
+          "groups": {
+            "description": "The task's value for each group field it belongs to, such as { \"owner\": \"you\", \"pr\": \"search\" }. One value per field.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            }
+          },
+          "status": {
+            "description": "\"done\", \"doing\" (in progress), or left out for not started. Blocked is worked out from the arrows, so it isn't a status.",
+            "type": "string",
+            "enum": [
+              "done",
+              "doing"
+            ]
+          },
+          "blocks": {
+            "description": "The ids of the tasks that can't start until this one is done.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            }
+          },
+          "tag": {
+            "description": "A few words drawn in small caps above the card, such as the PR when the bands are owners. Free text; left out, no tag.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "data": {
+            "description": "Your own fields, such as an issue number. e39g keeps them on the task and never reads them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "description": "Short words next to a task, or under the board.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The note's words."
+          },
+          "near": {
+            "description": "The id of the task the note sits next to. Left out, the note sits under the board.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "template",
+    "title"
+  ],
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/dependencies.json",
+  "title": "e39g dependencies board"
+}

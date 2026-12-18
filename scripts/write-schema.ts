@@ -1,17 +1,23 @@
-// Writes schema/kanban.json from the zod schema. With --check, fails if the
-// committed file is out of date instead of writing it.
+// Writes the JSON schemas in schema/ from the zod schemas. With --check, fails
+// if a committed file is out of date instead of writing it.
 import { readFile, writeFile } from "node:fs/promises";
+import { dependenciesJsonSchema } from "../src/dependencies/schema.js";
 import { kanbanJsonSchema } from "../src/kanban/schema.js";
 
-const path = new URL("../schema/kanban.json", import.meta.url);
-const text = `${JSON.stringify(kanbanJsonSchema(), null, 2)}\n`;
-if (process.argv.includes("--check")) {
-  const current = await readFile(path, "utf8").catch(() => "");
-  if (current !== text) {
-    console.error("schema/kanban.json is out of date. Run: npm run schema");
-    process.exit(1);
+const schemas = { "kanban.json": kanbanJsonSchema(), "dependencies.json": dependenciesJsonSchema() };
+let stale = false;
+for (const [name, schema] of Object.entries(schemas)) {
+  const path = new URL(`../schema/${name}`, import.meta.url);
+  const text = `${JSON.stringify(schema, null, 2)}\n`;
+  if (process.argv.includes("--check")) {
+    const current = await readFile(path, "utf8").catch(() => "");
+    if (current !== text) {
+      console.error(`schema/${name} is out of date. Run: npm run schema`);
+      stale = true;
+    }
+  } else {
+    await writeFile(path, text);
+    console.log(`Wrote schema/${name}`);
   }
-} else {
-  await writeFile(path, text);
-  console.log("Wrote schema/kanban.json");
 }
+if (stale) process.exit(1);
