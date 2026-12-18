@@ -7,6 +7,7 @@ import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
 import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
 import { BoardFileError, kanbanJsonSchema, parseKanbanBoard, type KanbanBoard } from "./kanban/schema.js";
+import { RenderError, renderToFile } from "./render/render.js";
 
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
@@ -17,6 +18,8 @@ Usage:
       Draw the board file as an Excalidraw drawing (next to it by default).
   e39g open <drawing.excalidraw> [--port <n>] [--no-browser]
       Edit the drawing in a local editor that saves back to the file.
+  e39g render <drawing.excalidraw> [-o <picture>] [--svg] [--scale <n>] [--dark] [--chrome <path>]
+      Draw a PNG (or SVG) of the drawing with Excalidraw's own export, in headless Chrome.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
   e39g schema
@@ -151,6 +154,36 @@ async function cmdOpen(args: string[]) {
   );
 }
 
+async function cmdRender(args: string[]) {
+  const { positionals, values } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      out: { type: "string", short: "o" },
+      svg: { type: "boolean" },
+      png: { type: "boolean" },
+      scale: { type: "string" },
+      dark: { type: "boolean" },
+      chrome: { type: "string" },
+    },
+  });
+  const [file] = positionals;
+  if (!file) throw new UsageError("Name the drawing: e39g render <drawing.excalidraw>");
+  if (!(await exists(file))) throw new UsageError(`${file} doesn't exist.`);
+  if (values.svg && values.png) throw new UsageError("Pick one of --png and --svg.");
+  const format = values.svg || (!values.png && values.out?.toLowerCase().endsWith(".svg")) ? "svg" : "png";
+  const scale = values.scale === undefined ? 2 : Number(values.scale);
+  if (!(scale > 0 && scale <= 8)) throw new UsageError(`--scale must be a number above 0 and at most 8, not "${values.scale}".`);
+  const out = values.out ?? sibling(file, `.${format}`);
+  try {
+    await renderToFile({ file, out, format, scale, theme: values.dark ? "dark" : "light", chrome: values.chrome });
+  } catch (err) {
+    if (err instanceof RenderError) throw new UsageError(err.message);
+    throw err;
+  }
+  console.log(`Wrote ${out}.`);
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   try {
@@ -166,6 +199,9 @@ export async function main(argv: string[]): Promise<number> {
         break;
       case "open":
         await cmdOpen(rest);
+        break;
+      case "render":
+        await cmdRender(rest);
         break;
       case "schema":
         console.log(JSON.stringify(kanbanJsonSchema(), null, 2));

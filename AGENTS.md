@@ -7,7 +7,8 @@ A CLI that drafts Excalidraw boards from a JSON board file, serves a local edito
 - `src/cli.ts` and `src/bin.ts`: the `e39g` command.
 - `src/kanban/`: the kanban template: `schema.ts` (the board file format, in zod), `board-file.ts` (writing it), `draft.ts` (board file to drawing), `read.ts` (drawing back to board file, and the list of changes).
 - `src/excalidraw/elements.ts`: builders for the Excalidraw elements e39g writes.
-- `src/editor/`: `server.ts` (the local editor's server) and `app/` (its page, built with Vite).
+- `src/editor/`: `server.ts` (the local editor's server) and `app/` (its page, and the render page `e39g render` opens, built with Vite).
+- `src/render/`: `e39g render`, which finds Chrome, opens the render page headless and writes the picture it posts back. Its tests need `npm run build` and a Chrome; without them they are skipped.
 - `schema/kanban.json`: generated from `src/kanban/schema.ts` by `npm run schema`. Never edit it by hand.
 - `skills/drafting-excalidraw-boards/`: the Agent Skill that uses the CLI.
 
