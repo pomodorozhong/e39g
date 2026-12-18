@@ -31,7 +31,7 @@ It needs Node.js 20 or later. To update, run `git pull && npm ci` in the clone. 
 ## Quick start
 
 ```sh
-e39g new kanban week.json     # a starter board file
+e39g new kanban week.json     # a starter board file (or: e39g new dependencies plan.json)
 e39g draft week.json          # writes week.excalidraw
 e39g open week.excalidraw     # edit it in your browser; it saves as you go
 e39g read week.excalidraw     # lists your changes and rewrites week.json
@@ -59,13 +59,17 @@ It runs Excalidraw in a headless Google Chrome or Chromium, so one must be insta
 
 ## Templates
 
-Only `kanban` so far: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). For examples, see [a plain kanban board](examples/project.json) and [a week plan with lanes and an arrow](examples/week.json). Run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
+Two so far, `kanban` and `dependencies`.
+
+**`kanban`**: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). For examples, see [a plain kanban board](examples/project.json) and [a week plan with lanes and an arrow](examples/week.json). Run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
 
 Boards look like sticky notes on paper: cards are square grey notes with no outline, and a dashed line separates lanes. To make a card stand out, give it a `"color"`: `"red"` (such as for high priority), `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"`. Leave it out for grey, and keep most cards grey so the coloured ones mean something.
 
 Text is drawn in Nunito, Excalidraw's "normal" font. To use another of the fonts Excalidraw's font picker shows first, set `"font"` in the board file to `"hand-drawn"` (Excalifont) or `"code"` (Comic Shanns). New text typed in the editor starts in the same font. Boxes and arrows are drawn with clean lines rather than hand-drawn ones, and so are new shapes drawn in the editor.
 
 Each card has an optional `data` object for your own fields, such as an issue number. e39g keeps it on the card through every edit and never reads it.
+
+**`dependencies`**: tasks and what blocks what, for untangling a plan ([example](examples/launch.json), [design](docs/templates/dependencies.md)). Each task lists the tasks it blocks, and e39g lays the board out from those arrows: columns from "Can start now" to "Waits on 3 in a row", and bands by any group field, such as owner or PR (`e39g draft --lanes pr` draws the same file by PR). Green means a task can start now, green with a dot on its corner means it's in progress, red means blocked, and faded grey means done; blocked is worked out from the arrows, so it never goes stale. An optional `tag` puts a few words in small caps above a card. `e39g draft` also prints what can start now and any PR that something outside it splits in two. Reading a dependencies drawing back with `e39g read` isn't built yet.
 
 ## What the drawing understands
 

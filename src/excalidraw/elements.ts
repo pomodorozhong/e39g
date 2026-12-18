@@ -124,9 +124,16 @@ function base(id: string, type: string, x: number, y: number, width: number, hei
   };
 }
 
-/** Rough text width, for sizing boxes before Excalidraw measures it. */
+/** How much wider than an average letter a capital is, in every font e39g uses. */
+const CAPITAL_WIDTH = 1.3;
+
+/**
+ * Rough text width, for sizing boxes before Excalidraw measures it. Excalidraw keeps a text's
+ * saved width, so a guess that's too small clips the text: capitals count wider than other letters.
+ */
 export function estimateTextWidth(text: string, fontSize: number, font: FontName = DEFAULT_FONT): number {
-  return Math.max(...text.split("\n").map((line) => line.length), 1) * fontSize * FONTS[font].width;
+  const lineWidth = (line: string) => [...line].reduce((sum, ch) => sum + (/[A-Z]/.test(ch) ? CAPITAL_WIDTH : 1), 0);
+  return Math.max(...text.split("\n").map(lineWidth), 1) * fontSize * FONTS[font].width;
 }
 
 /** Break text into lines that fit a width, at spaces where possible. */
@@ -284,6 +291,44 @@ export function arrow(id: string, start: ArrowEnd, end: ArrowEnd, customData?: R
     elbowed: underY !== undefined,
     ...(underY !== undefined ? { fixedSegments: null, startIsSpecial: null, endIsSpecial: null } : {}),
     ...(customData ? { customData } : {}),
+  };
+}
+
+/** Where an elbow arrow attaches to an element: as fractions of its width and height, measured from its top left. */
+export type ElbowEnd = { elementId: string; fixedPoint: [number, number]; gap?: number };
+
+/**
+ * An elbow arrow through the given points (absolute canvas positions, each turn a right angle),
+ * bound at both ends to fixed points on two elements. Excalidraw keeps every point when it loads
+ * one, so e39g can route it around cards.
+ */
+export function elbowArrow(
+  id: string,
+  points: [number, number][],
+  start: ElbowEnd,
+  end: ElbowEnd,
+  options: { color?: string; customData?: Record<string, unknown> } = {},
+): ExElement {
+  const [x0, y0] = points[0];
+  const rel = points.map(([x, y]) => [x - x0, y - y0] as [number, number]);
+  const xs = rel.map((p) => p[0]);
+  const ys = rel.map((p) => p[1]);
+  const binding = (e: ElbowEnd) => ({ elementId: e.elementId, focus: 0, gap: e.gap ?? 4, fixedPoint: e.fixedPoint });
+  return {
+    ...base(id, "arrow", x0, y0, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
+    strokeColor: options.color ?? INK,
+    roundness: null,
+    points: rel,
+    lastCommittedPoint: null,
+    startBinding: binding(start),
+    endBinding: binding(end),
+    startArrowhead: null,
+    endArrowhead: "triangle",
+    elbowed: true,
+    fixedSegments: null,
+    startIsSpecial: null,
+    endIsSpecial: null,
+    ...(options.customData ? { customData: options.customData } : {}),
   };
 }
 
