@@ -123,14 +123,34 @@ test("draft --lanes picks the bands of a dependencies board, and refuses a field
   expect(err.join("\n")).toContain("--lanes is only for dependencies boards.");
 });
 
-test("read says plainly that it can't read a dependencies drawing yet", async () => {
+test("read reads a dependencies drawing back, and leaves the board file alone when the arrows loop", async () => {
   const board = join(dir, "plan.json");
   await main(["new", "dependencies", board]);
   await main(["draft", board]);
+  const drawing = join(dir, "plan.excalidraw");
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain("No changes.");
+
+  // Mark the task in progress done, the way the editor would save a grey fill.
+  const scene = JSON.parse(await readFile(drawing, "utf8"));
+  scene.elements.find((e: any) => e.id === "e39g:task:build").backgroundColor = "#ced4da";
+  // And add an arrow back from the last task to the first unfinished one, which makes a loop.
+  const arrow = scene.elements.find((e: any) => e.type === "arrow");
+  scene.elements.push({ ...arrow, id: "loop", startBinding: { ...arrow.startBinding, elementId: "e39g:task:ship" }, endBinding: { ...arrow.endBinding, elementId: "e39g:task:review" } });
+  await writeFile(drawing, JSON.stringify(scene));
   const before = await readFile(board, "utf8");
-  expect(await main(["read", join(dir, "plan.excalidraw")])).toBe(2);
-  expect(err.join("\n")).toContain("Reading dependencies drawings isn't built yet");
+  expect(await main(["read", drawing])).toBe(1);
+  expect(err.join("\n")).toContain("The arrows now form a loop");
   expect(await readFile(board, "utf8")).toBe(before);
+
+  scene.elements = scene.elements.filter((e: any) => e.id !== "loop");
+  await writeFile(drawing, JSON.stringify(scene));
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain('Marked "A task the agent is doing" done (it was in progress).');
+  expect(out.join("\n")).toContain('Can start now that couldn\'t before: "Draw an arrow to add a blocker".');
+  expect(JSON.parse(await readFile(board, "utf8")).tasks.find((t: any) => t.id === "build").status).toBe("done");
 });
 
 test("schema prints either template's schema", async () => {

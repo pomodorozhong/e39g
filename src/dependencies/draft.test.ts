@@ -66,10 +66,13 @@ describe("draftDependencies", () => {
     expect(scene.elements.some((e) => e.id === elementIds.taskTag("submit"))).toBe(false);
   });
 
-  test("keeps the task's groups and data on its card", () => {
+  test("keeps the task's groups and data on its card, and how it was drawn", () => {
     expect(find(scene, elementIds.task("screenshots")).customData).toEqual({
-      e39g: { kind: "task", id: "screenshots", groups: { owner: "agent", pr: "store" }, data: { device: "phone" } },
+      e39g: { kind: "task", id: "screenshots", groups: { owner: "agent", pr: "store" }, data: { device: "phone" }, drawn: { column: 2, readiness: "blocked", blocks: ["submit"] } },
     });
+    // Arrows left off aren't listed: "Write the store page" blocks "Submit for review" only through "Take the screenshots".
+    expect((find(scene, elementIds.task("store-copy")).customData as any).e39g.drawn).toEqual({ column: 1, readiness: "go", blocks: ["screenshots"] });
+    expect((find(scene, elementIds.task("pick-name")).customData as any).e39g.drawn).toEqual({ column: 0, readiness: "done" });
   });
 
   test("draws one band per value of the lanes field, and remembers which field", () => {
