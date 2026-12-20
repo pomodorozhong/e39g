@@ -1,6 +1,6 @@
 ---
 name: drafting-excalidraw-boards
-description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board or a weekly plan, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
+description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board, a weekly plan, or what blocks what in a plan, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
 ---
 
 # Draft an Excalidraw board with e39g
@@ -30,7 +30,12 @@ Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build 
 
 ## 1. Write the board file
 
-The only template so far is `kanban`. Start from `e39g new kanban <name>.json`, or write the file directly. `e39g schema` prints the full format; the short version:
+Pick the template:
+
+- **`kanban`**: cards in columns and lanes, such as a week plan or a backlog. The column a card sits in is the information.
+- **`dependencies`**: tasks and what blocks what, to untangle a plan's order. The arrows are the information, and e39g lays the board out from them. See [Dependencies boards](#dependencies-boards) below.
+
+Start from `e39g new <template> <name>.json`, or write the file directly. `e39g schema <template>` prints the full format; the short version for kanban:
 
 ```json
 {
@@ -53,22 +58,58 @@ The only template so far is `kanban`. Start from `e39g new kanban <name>.json`, 
 - Leave `color` out, so cards are grey, unless a card must stand out: `"red"` for high priority or urgent, and `"orange"`, `"yellow"`, `"green"`, `"blue"` or `"purple"` only for a meaning the user agreed on. If most cards are coloured, none stand out.
 - Leave out `font` unless the user asks for one: the default is `"normal"`, and `"hand-drawn"` and `"code"` are the others.
 
+### Dependencies boards
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/dependencies.json",
+  "template": "dependencies",
+  "title": "Recipe app launch",
+  "groups": {
+    "owner": [{ "id": "you", "label": "You" }, { "id": "agent", "label": "Agents" }],
+    "pr": [{ "id": "search", "label": "Search PR" }]
+  },
+  "lanes": "owner",
+  "tasks": [
+    { "id": "index", "groups": { "owner": "agent", "pr": "search" }, "text": "Index the recipes", "status": "doing", "blocks": ["try"], "tag": "Search PR" },
+    { "id": "try", "groups": { "owner": "you" }, "text": "Try search on ten recipes", "tag": "Decision" }
+  ],
+  "notes": [{ "near": "try", "text": "20 min" }]
+}
+```
+
+- `blocks` lists the tasks that can't start until this one is done. `status` is `"done"`, `"doing"`, or left out for not started. Never store "blocked": e39g works it out from the arrows.
+- `groups` holds group fields such as owner and PR, and `lanes` names the one drawn as bands. A task has one value per field; a task that spans two PRs is two tasks. `e39g draft --lanes pr` draws the same file by PR for one draft.
+- `tag` puts a few words (at most 40 characters) in small caps above the card. You choose what helps most on this board, such as the PR when the bands are owners, the owner when the bands are PRs, or a word like "Decision" or "Overnight". Leave it out when nothing helps.
+- A blocker that isn't a task, such as "after the calls are graded", becomes a task, or a note if it's outside the plan.
+- Put estimates in `notes`. Put anything long, such as "done when", in `data`.
+- `e39g draft` prints what can start now, groups split by a task outside them, and arrows it left off because other arrows already imply them. Pass that on to the user: a split PR is often the knot they need to untangle.
+
 ## 2. Draft the drawing and hand it over
 
 1. Run `e39g draft <name>.json`. It writes `<name>.excalidraw` next to it, and refuses to draw over an existing drawing because the user may have edited it. If one exists, run step 3 on it first. Use `--force` only when the user says to throw their edits away.
-2. Ask the user to run `e39g open <name>.excalidraw`, or run it yourself in the background if they ask. It opens a local editor that saves to the file as they go. They can also open the file in excalidraw.com or another Excalidraw editor and save it back to the same path.
-3. Tell them, in a line or two, what the drawing understands:
+2. Check the drawing before handing it over: run `e39g render <name>.excalidraw` and look at the PNG it writes. It is drawn by Excalidraw itself, so it shows what the user will see: clipped words, arrows through cards, a board too wide to read. Fix the board file and draft again if something's wrong. Don't judge a drawing from its JSON or from a picture you made another way. If `render` says it can't find Chrome, say so and skip this check.
+3. Ask the user to run `e39g open <name>.excalidraw`, or run it yourself in the background if they ask. It opens a local editor that saves to the file as they go. They can also open the file in excalidraw.com or another Excalidraw editor and save it back to the same path.
+4. Tell them, in a line or two, what the drawing understands. For kanban:
    - Drag cards between columns and lanes, and up or down to reorder them.
    - Add a card by drawing a box and typing in it; delete one by deleting its box.
    - Draw an arrow from one card to another, snapping both ends on, to add a link.
    - Change a card's fill colour, such as red for high priority.
    - Type loose text next to a card to leave a note on it, such as why it moved.
-4. Wait until they say they're done.
+
+   For dependencies:
+   - Draw an arrow from one card to another, snapping both ends on, to add a blocker; delete an arrow to remove one.
+   - Drag a card into another band to change its owner (or PR). Dragging left or right means nothing: columns come from the arrows.
+   - Fill a card grey to mark it done. Delete the dot on a card's corner to mark it no longer in progress, or copy a dot onto another card to mark that one in progress.
+   - Edit the words on or above a card; add a task by drawing a box and typing in it; delete a card to remove a task.
+   - Type loose text next to a card to leave a note on it.
+5. Wait until they say they're done.
 
 ## 3. Read the edits back
 
 Run `e39g read <name>.excalidraw`. It compares the drawing with the board file, prints one line per change, then rewrites the board file. Add `--json` for structured output, or `--dry-run` to look without rewriting the file.
 
+- For a dependencies board, `read` also prints "What this means": tasks that can start now and couldn't before, tasks now blocked, and split groups. It warns about a red or green that disagrees with the arrows (the colour isn't stored) and about cards dragged sideways. If the new arrows form a loop, it names the tasks and leaves the board file alone: ask the user which arrow to delete.
 - Treat the change list as what the user did. Notes next to a card are often their reason: read them with the changes.
 - Read every warning. A warning means e39g had to guess, such as a card dropped between two columns or an arrow with a loose end. Ask the user about each guess that matters before acting on it.
 - Cards the user added get ids made from their words plus a code from their shape, such as `buy-milk-x7k2q9`, and keep those ids if the user rewords them later. Don't rename these ids in the board file: the code is how `e39g read` finds the card again. They have no `data`: fill it in the board file if your workflow needs it, and e39g keeps it from then on.
