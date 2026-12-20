@@ -72,7 +72,7 @@ After the changes, `read` adds what they mean: tasks that can start now and coul
 
 ## Group checks
 
-A group is **split** when a path leaves it, passes through a task outside it, and comes back in. Such a group can't finish as one batch, because something outside it sits in the middle. Only unfinished tasks count: once the task in the middle, or the group's tasks before it, are done, what's left can finish together. `draft` and `read` print it, for example: "Split: Search PR waits on Try search on ten recipes in the middle." On the real table the prototype was tried on, this was the core of the tangle: a PR's two halves waited on the owner's own review step.
+A group is **split** when a path leaves it, passes through a task outside it, and comes back in. Such a group can't finish as one batch, because something outside it sits in the middle. Only unfinished tasks count: once the task in the middle, or the group's tasks before it, are done, what's left can finish together. A field named `owner` is never checked: work passing between you and the agents is the point of a plan, not a tangle. `draft` and `read` print it, for example: "Split: Search PR waits on Try search on ten recipes in the middle." On the real table the prototype was tried on, this was the core of the tangle: a PR's two halves waited on the owner's own review step.
 
 ## How it fits the code
 

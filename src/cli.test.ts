@@ -96,3 +96,46 @@ test("open explains a bad or busy port instead of crashing", async () => {
   expect(err.join("\n")).toContain(`Port ${port} is already in use.`);
   await new Promise<void>((ok) => busy.close(() => ok()));
 });
+
+test("new and draft make a dependencies board, and draft says what can start", async () => {
+  const board = join(dir, "plan.json");
+  expect(await main(["new", "dependencies", board, "--title", "Test plan"])).toBe(0);
+  expect(JSON.parse(await readFile(board, "utf8")).template).toBe("dependencies");
+  out = [];
+  expect(await main(["draft", board])).toBe(0);
+  expect(out.join("\n")).toContain("Can start now: A task the agent is doing");
+  const scene = JSON.parse(await readFile(join(dir, "plan.excalidraw"), "utf8"));
+  expect(scene.elements.find((e: any) => e.id === "e39g:title").customData.e39g.template).toBe("dependencies");
+});
+
+test("draft --lanes picks the bands of a dependencies board, and refuses a field it doesn't have", async () => {
+  const board = join(dir, "plan.json");
+  await main(["new", "dependencies", board]);
+  expect(await main(["draft", board, "--lanes", "pr"])).toBe(2);
+  expect(err.join("\n")).toContain('has no group field called "pr". It has: owner.');
+  // A name every object has, such as "constructor", is no group field either.
+  expect(await main(["draft", board, "--lanes", "constructor"])).toBe(2);
+  expect(err.join("\n")).toContain('has no group field called "constructor". It has: owner.');
+  expect(await main(["draft", board, "--lanes", "owner"])).toBe(0);
+  const kanban = join(dir, "week.json");
+  await main(["new", "kanban", kanban]);
+  expect(await main(["draft", kanban, "--lanes", "owner"])).toBe(2);
+  expect(err.join("\n")).toContain("--lanes is only for dependencies boards.");
+});
+
+test("read says plainly that it can't read a dependencies drawing yet", async () => {
+  const board = join(dir, "plan.json");
+  await main(["new", "dependencies", board]);
+  await main(["draft", board]);
+  const before = await readFile(board, "utf8");
+  expect(await main(["read", join(dir, "plan.excalidraw")])).toBe(2);
+  expect(err.join("\n")).toContain("Reading dependencies drawings isn't built yet");
+  expect(await readFile(board, "utf8")).toBe(before);
+});
+
+test("schema prints either template's schema", async () => {
+  out = [];
+  expect(await main(["schema", "dependencies"])).toBe(0);
+  expect(JSON.parse(out.join("\n")).title).toBe("e39g dependencies board");
+  expect(await main(["schema", "gantt"])).toBe(2);
+});

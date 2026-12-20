@@ -29,3 +29,25 @@ export function formatDependenciesBoard(board: DependenciesBoard): string {
   if (board.notes?.length) out.notes = board.notes.map((n) => (n.near ? { text: n.text, near: n.near } : { text: n.text }));
   return `${JSON.stringify(out, null, 2)}\n`;
 }
+
+/** A starter board for `e39g new dependencies`, with made-up content. */
+export function starterDependenciesBoard(title = "My plan"): DependenciesBoard {
+  return {
+    template: "dependencies",
+    title,
+    groups: {
+      owner: [
+        { id: "you", label: "You" },
+        { id: "agent", label: "Agents" },
+      ],
+    },
+    lanes: "owner",
+    tasks: [
+      { id: "decide", groups: { owner: "you" }, text: "Replace these tasks with your own", status: "done", blocks: ["build"] },
+      { id: "build", groups: { owner: "agent" }, text: "A task the agent is doing", status: "doing", blocks: ["review"], tag: "Example" },
+      { id: "review", groups: { owner: "you" }, text: "Draw an arrow to add a blocker", blocks: ["ship"] },
+      { id: "ship", groups: { owner: "agent" }, text: "Run e39g read to see your changes" },
+    ],
+    notes: [{ near: "review", text: "20 min" }],
+  };
+}

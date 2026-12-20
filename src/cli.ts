@@ -3,6 +3,9 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { startEditor } from "./editor/server.js";
+import { formatDependenciesBoard, starterDependenciesBoard } from "./dependencies/board-file.js";
+import { describeBoard, draftDependencies } from "./dependencies/draft.js";
+import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard } from "./dependencies/schema.js";
 import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
 import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
@@ -12,18 +15,19 @@ import { RenderError, renderToFile } from "./render/render.js";
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
 Usage:
-  e39g new kanban <board.json> [--title <title>]
-      Write a starter kanban board file.
-  e39g draft <board.json> [-o <drawing.excalidraw>] [--force]
+  e39g new <kanban|dependencies> <board.json> [--title <title>]
+      Write a starter board file.
+  e39g draft <board.json> [-o <drawing.excalidraw>] [--force] [--lanes <field>]
       Draw the board file as an Excalidraw drawing (next to it by default).
+      For a dependencies board, --lanes picks the group field drawn as bands.
   e39g open <drawing.excalidraw> [--port <n>] [--no-browser]
       Edit the drawing in a local editor that saves back to the file.
   e39g render <drawing.excalidraw> [-o <picture>] [--svg] [--scale <n>] [--dark] [--chrome <path>]
       Draw a PNG (or SVG) of the drawing with Excalidraw's own export, in headless Chrome.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
-  e39g schema
-      Print the JSON schema for kanban board files.
+  e39g schema [kanban|dependencies]
+      Print the JSON schema for a template's board files (kanban by default).
 `;
 
 class UsageError extends Error {}
@@ -50,10 +54,21 @@ async function readJson(path: string): Promise<unknown> {
   }
 }
 
+const TEMPLATES = ["kanban", "dependencies"] as const;
+type Template = (typeof TEMPLATES)[number];
+
 async function loadBoard(path: string): Promise<KanbanBoard> {
+  const board = await loadAnyBoard(path);
+  if (board.template !== "kanban") throw new UsageError(`${path} is a ${board.template} board, not a kanban board.`);
+  return board;
+}
+
+/** Read a board file of any template, picking the parser from its "template" field. */
+async function loadAnyBoard(path: string): Promise<KanbanBoard | DependenciesBoard> {
   const value = await readJson(path);
   try {
-    return parseKanbanBoard(value);
+    const template = (value as { template?: unknown } | null)?.template;
+    return template === "dependencies" ? parseDependenciesBoard(value) : parseKanbanBoard(value);
   } catch (err) {
     if (err instanceof BoardFileError) throw new BoardFileError(`${path}: ${err.message}`);
     throw err;
@@ -63,10 +78,10 @@ async function loadBoard(path: string): Promise<KanbanBoard> {
 async function cmdNew(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { title: { type: "string" }, force: { type: "boolean" } } });
   const [template, file] = positionals;
-  if (template !== "kanban") throw new UsageError('The only template so far is "kanban": e39g new kanban <board.json>');
-  if (!file) throw new UsageError("Name the board file to write: e39g new kanban <board.json>");
+  if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Name a template, ${TEMPLATES.map((t) => `"${t}"`).join(" or ")}: e39g new kanban <board.json>`);
+  if (!file) throw new UsageError(`Name the board file to write: e39g new ${template} <board.json>`);
   if (!values.force && (await exists(file))) throw new UsageError(`${file} already exists. Pass --force to replace it.`);
-  await writeFile(file, formatKanbanBoard(starterKanbanBoard(values.title)));
+  await writeFile(file, template === "dependencies" ? formatDependenciesBoard(starterDependenciesBoard(values.title)) : formatKanbanBoard(starterKanbanBoard(values.title)));
   console.log(`Wrote ${file}. Next: e39g draft ${file}`);
 }
 
@@ -74,16 +89,21 @@ async function cmdDraft(args: string[]) {
   const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
-    options: { out: { type: "string", short: "o" }, force: { type: "boolean" } },
+    options: { out: { type: "string", short: "o" }, force: { type: "boolean" }, lanes: { type: "string" } },
   });
   const [file] = positionals;
   if (!file) throw new UsageError("Name the board file: e39g draft <board.json>");
-  const board = await loadBoard(file);
+  const board = await loadAnyBoard(file);
+  if (values.lanes !== undefined && board.template !== "dependencies") throw new UsageError("--lanes is only for dependencies boards.");
+  if (board.template === "dependencies" && values.lanes !== undefined && !Object.hasOwn(board.groups ?? {}, values.lanes))
+    throw new UsageError(`--lanes: ${file} has no group field called "${values.lanes}". It has: ${Object.keys(board.groups ?? {}).join(", ") || "none"}.`);
   const out = values.out ?? sibling(file, ".excalidraw");
   if (!values.force && (await exists(out)))
     throw new UsageError(`${out} already exists and may hold edits. Run e39g read on it first, or pass --force to draw over it.`);
-  await writeFile(out, `${JSON.stringify(draftKanban(board), null, 2)}\n`);
+  const drawing = board.template === "dependencies" ? draftDependencies(board, { lanes: values.lanes }) : draftKanban(board);
+  await writeFile(out, `${JSON.stringify(drawing, null, 2)}\n`);
   console.log(`Wrote ${out}. Next: e39g open ${out}`);
+  if (board.template === "dependencies") console.log(describeBoard(board).join("\n"));
 }
 
 async function cmdRead(args: string[]) {
@@ -94,6 +114,8 @@ async function cmdRead(args: string[]) {
   });
   const [file] = positionals;
   if (!file) throw new UsageError("Name the drawing: e39g read <drawing.excalidraw>");
+  const drawingTemplate = templateOf(await readJson(file));
+  if (drawingTemplate === "dependencies") throw new UsageError("Reading dependencies drawings isn't built yet: this version of e39g can only draft them.");
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = (await exists(boardFile)) ? await loadBoard(boardFile) : undefined;
   const result = readKanban(await readJson(file), previous);
@@ -117,6 +139,12 @@ async function cmdRead(args: string[]) {
   }
   lines.push("", values["dry-run"] ? `Dry run: ${boardFile} was not changed.` : `Wrote ${boardFile}.`);
   console.log(lines.join("\n"));
+}
+
+/** The template a drawing was drafted from, from its title element's tag. */
+function templateOf(scene: unknown): string | undefined {
+  const elements = (scene as { elements?: { customData?: { e39g?: { kind?: string; template?: string } } }[] } | null)?.elements ?? [];
+  return elements.find((e) => e?.customData?.e39g?.kind === "title")?.customData?.e39g?.template;
 }
 
 function openBrowser(url: string) {
@@ -203,9 +231,12 @@ export async function main(argv: string[]): Promise<number> {
       case "render":
         await cmdRender(rest);
         break;
-      case "schema":
-        console.log(JSON.stringify(kanbanJsonSchema(), null, 2));
+      case "schema": {
+        const [template = "kanban"] = rest;
+        if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Unknown template "${template}". Pick ${TEMPLATES.join(" or ")}.`);
+        console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : kanbanJsonSchema(), null, 2));
         break;
+      }
       case undefined:
       case "help":
       case "--help":
