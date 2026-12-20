@@ -35,6 +35,7 @@ e39g new kanban week.json     # a starter board file
 e39g draft week.json          # writes week.excalidraw
 e39g open week.excalidraw     # edit it in your browser; it saves as you go
 e39g read week.excalidraw     # lists your changes and rewrites week.json
+e39g render week.excalidraw   # writes week.png, drawn the way Excalidraw draws it
 ```
 
 `e39g read` prints something like:
@@ -49,6 +50,12 @@ Wrote week.json.
 ```
 
 `--json` prints the same as JSON for scripts, and `--dry-run` leaves the board file alone.
+
+## Pictures of a drawing
+
+`e39g render <drawing.excalidraw>` writes a PNG next to the drawing using Excalidraw's own export, so the picture has the same fonts, fills and arrows as the editor. Agents use it to check a drawing before handing it over. `-o <file>` picks the output, `--svg` (or an `-o` ending in `.svg`) writes an SVG, `--scale <n>` sets the pixel scale (2 by default), and `--dark` draws it in dark mode.
+
+It runs Excalidraw in a headless Google Chrome or Chromium, so one must be installed. e39g looks in the usual places; point it elsewhere with `--chrome <path>`.
 
 ## Templates
 

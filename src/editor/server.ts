@@ -31,7 +31,20 @@ export interface EditorServer {
  * and only a request carrying the random token can read or write the file,
  * and only that one file.
  */
-export async function startEditor(options: { file: string; port?: number; appDir?: string }): Promise<EditorServer> {
+export interface RenderResult {
+  /** The image, or the page's error message when `error` is true. */
+  body: Buffer;
+  type: string;
+  error: boolean;
+}
+
+export async function startEditor(options: {
+  file: string;
+  port?: number;
+  appDir?: string;
+  /** Render mode: accept one picture of the drawing from the render page (see `e39g render`). */
+  onRender?: (result: RenderResult) => void;
+}): Promise<EditorServer> {
   const file = resolve(options.file);
   const appDir = resolve(options.appDir ?? DEFAULT_APP_DIR);
   const token = randomBytes(24).toString("base64url");
@@ -48,7 +61,7 @@ export async function startEditor(options: { file: string; port?: number; appDir
   };
 
   const readBody = (req: IncomingMessage) =>
-    new Promise<string>((ok, fail) => {
+    new Promise<Buffer>((ok, fail) => {
       const chunks: Buffer[] = [];
       let size = 0;
       req.on("data", (c: Buffer) => {
@@ -58,7 +71,7 @@ export async function startEditor(options: { file: string; port?: number; appDir
           req.destroy();
         } else chunks.push(c);
       });
-      req.on("end", () => ok(Buffer.concat(chunks).toString("utf8")));
+      req.on("end", () => ok(Buffer.concat(chunks)));
       req.on("error", fail);
     });
 
@@ -79,7 +92,7 @@ export async function startEditor(options: { file: string; port?: number; appDir
           const current = await version();
           if (req.headers["if-match"] && req.headers["if-match"] !== current)
             return send(res, 409, "The file changed on disk since the editor loaded it.");
-          const body = await readBody(req);
+          const body = (await readBody(req)).toString("utf8");
           let parsed: unknown;
           try {
             parsed = JSON.parse(body);
@@ -93,6 +106,14 @@ export async function startEditor(options: { file: string; port?: number; appDir
           return send(res, 200, "Saved.", "text/plain; charset=utf-8", { etag: await version() });
         }
         return send(res, 405, "Method not allowed");
+      }
+
+      if (url.pathname === "/api/render") {
+        if (!options.onRender || req.headers["x-e39g-token"] !== token) return send(res, 403, "Forbidden");
+        if (req.method !== "POST") return send(res, 405, "Method not allowed");
+        const body = await readBody(req);
+        options.onRender({ body, type: String(req.headers["content-type"] ?? ""), error: req.headers["x-e39g-render-error"] === "1" });
+        return send(res, 200, "Received.");
       }
 
       if (req.method !== "GET") return send(res, 405, "Method not allowed");
