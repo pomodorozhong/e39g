@@ -403,17 +403,13 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
   };
   const byGap = new Map<number, Turn[]>();
   for (const r of routes) for (const t of r.turns) byGap.set(t.gap, [...(byGap.get(t.gap) ?? []), t]);
+  // Turns sit up to 20 apart around the gap's middle, and closer when more share a gap, but never on one
+  // place: two uprights there would look like one arrow. They stay 28 clear of the cards on each side.
   const room = L.columnGap - 2 * gap - 2 * 28;
   for (const [gapLeft, ts] of byGap) {
     const order = orderTurns(ts, costLeftOf);
     const step = order.length > 1 ? Math.min(20, room / (order.length - 1)) : 0;
-    const fit = Math.floor(room / 14) + 1;
-    order.forEach((t, i) => {
-      // More turns than fit 14 apart: cycle through the places, so they never reach a card.
-      const slots = Math.min(order.length, fit);
-      const s = order.length > fit ? 14 : step;
-      t.x = gapLeft + L.columnGap / 2 + ((i % slots) - (slots - 1) / 2) * s;
-    });
+    order.forEach((t, i) => (t.x = gapLeft + L.columnGap / 2 + (i - (order.length - 1) / 2) * step));
   }
 
   for (const r of routes) {

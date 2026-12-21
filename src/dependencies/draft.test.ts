@@ -140,6 +140,9 @@ describe("draftDependencies", () => {
     expect(arrows).toHaveLength(n);
     for (const a of arrows) for (const [x] of a.points!) expect(a.x + x, a.id).toBeGreaterThan(cardRight);
     for (const a of arrows) for (const [x] of a.points!) expect(a.x + x, a.id).toBeLessThan(nextLeft);
+    // No two arrows turn at one place, where their uprights would lie along each other.
+    const uprights = arrows.map((a) => a.x + a.points![1]![0]);
+    expect(new Set(uprights).size).toBe(n);
   });
 
   test("never runs one arrow along another, as when one leaves a card at the height another enters a card", () => {
