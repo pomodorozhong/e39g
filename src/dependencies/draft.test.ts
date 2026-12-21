@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, test } from "vitest";
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
-import { DOING_DOT, describeBoard, draftDependencies, elementIds, FILLS, NO_LANE } from "./draft.js";
+import { DOING_DOT, describeBoard, draftDependencies, elementIds, FILLS, NO_LANE, orderTurns } from "./draft.js";
 import { sampleBoard } from "./fixtures.js";
 import { parseDependenciesBoard } from "./schema.js";
 
@@ -11,6 +11,20 @@ const find = (scene: ExScene, id: string): ExElement => {
   return el;
 };
 const indexOf = (scene: ExScene, id: string) => scene.elements.findIndex((e) => e.id === id);
+
+/** Fails if two arrows have runs at one height that overlap, and says whether any two ran that close at all. */
+const expectNoRunsAlong = (scene: ExScene) => {
+  const runs = scene.elements
+    .filter((e) => e.type === "arrow")
+    .flatMap((a) =>
+      a.points!.slice(1).flatMap(([x1, y1], i) => {
+        const [x0, y0] = a.points![i]!;
+        return y0 === y1 ? [{ id: a.id, y: a.y + y0, x0: a.x + Math.min(x0, x1), x1: a.x + Math.max(x0, x1) }] : [];
+      }),
+    );
+  expect(runs.some((r) => runs.some((q) => q.id !== r.id && Math.abs(q.y - r.y) < 4)), "no two runs at one height").toBe(true);
+  for (const r of runs) for (const q of runs) if (q.id !== r.id && Math.abs(q.y - r.y) < 4) expect(r.x1 < q.x0 || q.x1 < r.x0, `${r.id} along ${q.id}`).toBe(true);
+};
 
 describe("draftDependencies", () => {
   const scene = draftDependencies(sampleBoard());
@@ -140,6 +154,71 @@ describe("draftDependencies", () => {
     expect(arrows).toHaveLength(n);
     for (const a of arrows) for (const [x] of a.points!) expect(a.x + x, a.id).toBeGreaterThan(cardRight);
     for (const a of arrows) for (const [x] of a.points!) expect(a.x + x, a.id).toBeLessThan(nextLeft);
+    // No two arrows turn at one place, where their uprights would lie along each other.
+    const uprights = arrows.map((a) => a.x + a.points![1]![0]);
+    expect(new Set(uprights).size).toBe(n);
+  });
+
+  test("never runs one arrow along another, as when one leaves a card at the height another enters a card", () => {
+    // r's arrow leaves at the height app's arrow comes in, and both turn in the same gap.
+    const board = draftDependencies(
+      parseDependenciesBoard({
+        template: "dependencies",
+        title: "T",
+        groups: { owner: [{ id: "you", label: "You" }, { id: "agent", label: "Agents" }] },
+        lanes: "owner",
+        tasks: [
+          { id: "p", groups: { owner: "you" }, text: "Pick" },
+          { id: "r", groups: { owner: "agent" }, text: "Rewrite", blocks: ["p"] },
+          { id: "g", groups: { owner: "agent" }, text: "Grade", blocks: ["app"] },
+          { id: "app", groups: { owner: "agent" }, text: "App" },
+        ],
+      }),
+    );
+    expectNoRunsAlong(board);
+  });
+
+  test("never runs one arrow along another across a column, where no order of turns helps", () => {
+    // ship's arrow comes into its card at the height docs' arrow leaves, and runs across the column between.
+    const board = draftDependencies(
+      parseDependenciesBoard({
+        template: "dependencies",
+        title: "T",
+        groups: { owner: [{ id: "you", label: "You" }, { id: "agent", label: "Agents" }] },
+        lanes: "owner",
+        tasks: [
+          { id: "plan", groups: { owner: "agent" }, text: "Plan the work with the team today", tag: "Tag", status: "doing", blocks: ["ship"] },
+          { id: "docs", groups: { owner: "you" }, text: "Read the docs", tag: "Tag", blocks: ["ship"] },
+          { id: "spec", groups: { owner: "agent" }, text: "Spec the whole thing out in full detail", blocks: ["build"] },
+          { id: "build", groups: { owner: "agent" }, text: "Build the app", tag: "Tag", blocks: ["ship"] },
+          { id: "ship", groups: { owner: "you" }, text: "Ship the app", tag: "Tag" },
+        ],
+      }),
+    );
+    expectNoRunsAlong(board);
+  });
+
+  test("never runs two arrows under the cards at one height, even into different columns", () => {
+    // Both arrows out of the first column go under the cards in between, to cards in two different columns.
+    const board = draftDependencies(
+      parseDependenciesBoard({
+        template: "dependencies",
+        title: "T",
+        groups: { owner: [{ id: "you", label: "You" }, { id: "agent", label: "Agents" }] },
+        lanes: "owner",
+        tasks: [
+          { id: "plan", groups: { owner: "you" }, text: "Plan some more test runs each week with care", tag: "Tag", status: "doing", blocks: ["ship"] },
+          { id: "draw", groups: { owner: "agent" }, text: "Draw page maps", blocks: ["make", "mail"] },
+          { id: "logs", groups: { owner: "you" }, text: "Read logs from each user each week", blocks: ["tell"] },
+          { id: "make", groups: { owner: "you" }, text: "Make page work", blocks: ["test"] },
+          { id: "test", groups: { owner: "agent" }, text: "Test page flow", blocks: ["ship"] },
+          { id: "ship", groups: { owner: "you" }, text: "Ship site when each page will load", blocks: ["tell"] },
+          { id: "mail", groups: { owner: "you" }, text: "Send mail when each page will load fast" },
+          { id: "tell", groups: { owner: "you" }, text: "Tell team what came next" },
+        ],
+      }),
+    );
+    expectNoRunsAlong(board);
   });
 
   test("leaves off an arrow into a done task from one that isn't done, rather than draw it backwards", () => {
@@ -171,6 +250,39 @@ describe("draftDependencies", () => {
     const card = find(scene, elementIds.task("try-search"));
     expect(note.customData).toEqual({ e39g: { kind: "note", near: "try-search" } });
     expect(note.y).toBeGreaterThan(card.y + card.height);
+  });
+});
+
+describe("orderTurns", () => {
+  // A made-up cost of putting turn p left of turn q, the same every run.
+  const costs = (n: number, seed: number) => {
+    let s = seed;
+    const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const table = Array.from({ length: n }, () => Array.from({ length: n }, () => [0, 0, 1, 2, 100][Math.floor(rnd() * 5)]!));
+    return (p: number, q: number) => table[p]![q]!;
+  };
+  const total = (order: number[], costLeftOf: (p: number, q: number) => number) =>
+    order.reduce((s, p, i) => s + order.slice(i + 1).reduce((t, q) => t + costLeftOf(p, q), 0), 0);
+  const orders = (rest: number[]): number[][] => (rest.length ? rest.flatMap((t, i) => orders(rest.filter((_, j) => j !== i)).map((o) => [t, ...o])) : [[]]);
+
+  test("finds the cheapest order of all", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const n = 2 + (seed % 6);
+      const costLeftOf = costs(n, seed);
+      const turns = Array.from({ length: n }, (_, i) => i);
+      const order = orderTurns(turns, costLeftOf);
+      expect([...order].sort()).toEqual(turns);
+      expect(total(order, costLeftOf), `seed ${seed}`).toBe(Math.min(...orders(turns).map((o) => total(o, costLeftOf))));
+    }
+  });
+
+  test("puts a turn right of the one whose run leads into it, even among many", () => {
+    // Turn 0 left of turn 1 costs the most, and so on up; any other pair costs nothing.
+    for (const n of [3, 12, 15]) {
+      const turns = Array.from({ length: n }, (_, i) => i);
+      const order = orderTurns(turns, (p, q) => (q === p + 1 ? 100 : 0));
+      expect(order).toEqual([...turns].reverse());
+    }
   });
 });
 

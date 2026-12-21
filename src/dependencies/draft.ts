@@ -362,35 +362,84 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
     }
   }
   const share = (e: { from: string; to: string }, key: "from" | "to") => spread.get(`${key}:${e.from}:${e.to}`)!;
-  const lanesUsed = new Map<number, number>();
   const gap = 4;
-  // Where an arrow turns: 28 in from a card's side, then 14 further for each arrow before it into the same
-  // column. The turns cycle through as many places as fit in the gap between columns, so they never reach a card.
-  const turns = Math.floor((L.columnGap - 2 * gap - 2 * 28) / 14) + 1;
-  for (const e of drawn) {
+  // First pick each arrow's route with a turn in the middle of a gap: straight across then down into its
+  // target (late), down first then across (early), or under the cards in between (channel). The gaps between
+  // columns hold no cards, so where exactly an arrow turns in a gap doesn't change which route is clear.
+  // A route is also not clear where its run would lie along an earlier arrow's run: runs that meet head on in
+  // a gap where both turn are fine, since the turns get ordered below, but no order helps runs that overlap
+  // further than that, as when both cross the same column at one height.
+  type Turn = { gap: number; yIn: number; yOut: number; x?: number };
+  const touch = 4;
+  const runs: { y: number; x0: number; x1: number }[] = [];
+  const free = (...rs: [number, number, number][]) =>
+    rs.every(([y, x0, x1]) => !runs.some((r) => Math.abs(r.y - y) <= touch && Math.min(x1, r.x1) - Math.max(x0, r.x0) > 0));
+  const claim = (...rs: [number, number, number][]) => {
+    for (const [y, x0, x1] of rs) runs.push({ y, x0, x1 });
+  };
+  const routes = drawn.map((e) => {
     const a = boxes.get(e.from)!;
     const b = boxes.get(e.to)!;
     const sx = a.x + W + gap;
     const sy = a.y + a.height * share(e, "from");
     const tx = b.x - gap;
     const ty = b.y + b.height * share(e, "to");
-    const k = Math.round(b.x);
-    const count = lanesUsed.get(k) ?? 0;
-    lanesUsed.set(k, count + 1);
-    const n = count % turns;
     const others = [...boxes.entries()].filter(([id]) => id !== e.from && id !== e.to).map(([id, box]) => ({ box, ...extents.get(id)! }));
     const clear = (y: number, x0: number, x1: number) =>
       !others.some(({ box, top, bottom }) => box.x - L.arrowClearance < Math.max(x0, x1) && box.x + W + L.arrowClearance > Math.min(x0, x1) && y > top - 8 && y < bottom + 8);
-    const late = tx - 28 - n * 14;
-    const early = sx + 28 + n * 14;
-    let points: [number, number][];
-    if (clear(sy, sx, late)) points = [[sx, sy], [late, sy], [late, ty], [tx, ty]];
-    else if (clear(ty, early, tx)) points = [[sx, sy], [early, sy], [early, ty], [tx, ty]];
-    else {
-      const between = others.filter(({ box }) => box.x > a.x + W && box.x < b.x);
-      const channel = Math.max(sy, ty, ...between.map(({ bottom }) => bottom + 20)) + count * 12;
-      points = [[sx, sy], [early, sy], [early, channel], [late, channel], [late, ty], [tx, ty]];
+    const mid = L.columnGap / 2;
+    const afterA = Math.round(a.x + W);
+    const beforeB = Math.round(b.x - L.columnGap);
+    const late = b.x - mid;
+    const lateRuns: [number, number, number][] = [[sy, sx, late], [ty, late, tx]];
+    if (clear(sy, sx, late) && free(...lateRuns)) {
+      claim(...lateRuns);
+      return { e, a, b, sx, sy, tx, ty, turns: [{ gap: beforeB, yIn: sy, yOut: ty }] as Turn[] };
     }
+    const early = a.x + W + mid;
+    const earlyRuns: [number, number, number][] = [[sy, sx, early], [ty, early, tx]];
+    if (clear(ty, early, tx) && free(...earlyRuns)) {
+      claim(...earlyRuns);
+      return { e, a, b, sx, sy, tx, ty, turns: [{ gap: afterA, yIn: sy, yOut: ty }] as Turn[] };
+    }
+    // The channel runs under the cards in between, and further down while it would lie along another run.
+    const between = others.filter(({ box }) => box.x > a.x + W && box.x < b.x);
+    let channel = Math.max(sy, ty, ...between.map(({ bottom }) => bottom + 20));
+    while (!free([channel, early, late])) channel += 12;
+    claim([sy, sx, early], [channel, early, late], [ty, late, tx]);
+    return { e, a, b, sx, sy, tx, ty, channel, turns: [{ gap: afterA, yIn: sy, yOut: channel }, { gap: beforeB, yIn: channel, yOut: ty }] as Turn[] };
+  });
+
+  // Then share out the places to turn in each gap. A turn's run in comes from the left at yIn and its run out
+  // leaves to the right at yOut, so the order of two turns decides whether a run lies along the other arrow's
+  // run (the worst: two arrows look like one) or crosses its upright. Pick the order with the least of both.
+  const costLeftOf = (p: Turn, q: Turn) => {
+    const within = (y: number, t: Turn) => y > Math.min(t.yIn, t.yOut) + touch && y < Math.max(t.yIn, t.yOut) - touch;
+    let cost = 0;
+    // p left of q: p's run out passes q's upright, and q's run in passes p's upright.
+    if (Math.abs(p.yOut - q.yIn) <= touch || Math.abs(p.yOut - q.yOut) <= touch) cost += 100;
+    if (within(p.yOut, q)) cost += 1;
+    if (within(q.yIn, p)) cost += 1;
+    return cost;
+  };
+  const byGap = new Map<number, Turn[]>();
+  for (const r of routes) for (const t of r.turns) byGap.set(t.gap, [...(byGap.get(t.gap) ?? []), t]);
+  // Turns sit up to 20 apart around the gap's middle, and closer when more share a gap, but never on one
+  // place: two uprights there would look like one arrow. They stay 28 clear of the cards on each side.
+  const room = L.columnGap - 2 * gap - 2 * 28;
+  for (const [gapLeft, ts] of byGap) {
+    const order = orderTurns(ts, costLeftOf);
+    const step = order.length > 1 ? Math.min(20, room / (order.length - 1)) : 0;
+    order.forEach((t, i) => (t.x = gapLeft + L.columnGap / 2 + (i - (order.length - 1) / 2) * step));
+  }
+
+  for (const r of routes) {
+    const { e, a, b, sx, sy, tx, ty } = r;
+    const [first, second] = r.turns;
+    const points: [number, number][] =
+      second === undefined
+        ? [[sx, sy], [first!.x!, sy], [first!.x!, ty], [tx, ty]]
+        : [[sx, sy], [first!.x!, sy], [first!.x!, r.channel!], [second.x!, r.channel!], [second.x!, ty], [tx, ty]];
     const id = elementIds.blocks(e.from, e.to);
     elements.push(
       elbowArrow(id, points, { elementId: a.id, fixedPoint: [1 + gap / W, share(e, "from")], gap }, { elementId: b.id, fixedPoint: [-gap / W, share(e, "to")], gap }, { customData: tag({ kind: "blocks" }) }),
@@ -405,6 +454,41 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
     currentItemFillStyle: "solid",
     currentItemRoundness: "sharp",
   });
+}
+
+/**
+ * Orders the turns in one gap from left to right, cheapest first by `costLeftOf(p, q)`. Up to 12 turns, the
+ * cheapest order of all, found by the cheapest way to fill each set of leftmost places; for more, the turn
+ * that costs least to put next, one at a time.
+ */
+export function orderTurns<T>(turns: T[], costLeftOf: (p: T, q: T) => number): T[] {
+  const n = turns.length;
+  const cost = turns.map((p) => turns.map((q) => (p === q ? 0 : costLeftOf(p, q))));
+  // Putting p next, left of every turn not yet placed.
+  const next = (p: number, placed: (q: number) => boolean) => cost[p]!.reduce((s, c, q) => (placed(q) ? s : s + c), 0);
+  if (n <= 12) {
+    // best[m]: the least cost of putting the turns in set m (a bit each) in the leftmost places, and which came last.
+    const best = Array.from({ length: 1 << n }, () => ({ cost: Infinity, last: -1 }));
+    best[0]!.cost = 0;
+    for (let m = 0; m < 1 << n; m++)
+      for (let p = 0; p < n; p++) {
+        if (m & (1 << p)) continue;
+        const c = best[m]!.cost + next(p, (q) => q === p || (m & (1 << q)) !== 0);
+        if (c < best[m | (1 << p)]!.cost) best[m | (1 << p)] = { cost: c, last: p };
+      }
+    const order: T[] = [];
+    for (let m = (1 << n) - 1; m; m &= ~(1 << best[m]!.last)) order.unshift(turns[best[m]!.last]!);
+    return order;
+  }
+  const rest = turns.map((_, i) => i);
+  const order: T[] = [];
+  while (rest.length) {
+    const left = (p: number) => next(p, (q) => q === p || !rest.includes(q));
+    let pick = 0;
+    for (let i = 1; i < rest.length; i++) if (left(rest[i]!) < left(rest[pick]!)) pick = i;
+    order.push(turns[rest.splice(pick, 1)[0]!]!);
+  }
+  return order;
 }
 
 /** The group field never checked for splits. */
