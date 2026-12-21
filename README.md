@@ -17,16 +17,35 @@ e39g stores what each element means on the element itself, in Excalidraw's `cust
 
 ## Install
 
-e39g isn't on npm yet. Clone it, build it, and install the clone globally:
+e39g isn't on npm yet, so you install it from a clone. It needs Node.js 20 or later.
 
 ```sh
 git clone https://github.com/pomodorozhong/e39g.git
 cd e39g
-npm ci                # also builds dist/
-npm install -g .      # links the e39g command to this clone
+npm ci                # installs packages and builds dist/
 ```
 
-It needs Node.js 20 or later. To update, run `git pull && npm ci` in the clone. (`npm install -g github:pomodorozhong/e39g` doesn't work: npm skips the build step for global installs from git.)
+Then do whichever of these you need, from the clone:
+
+- **Use it through Claude Code:** link the skill (see [For agents](#for-agents)). The skill runs the CLI from this clone, so this is all an agent needs.
+
+  ```sh
+  ln -s "$PWD/skills/drafting-excalidraw-boards" ~/.claude/skills/
+  ```
+
+- **Optional, use it through Codex too:** link the same folder into Codex's skills folder.
+
+  ```sh
+  ln -s "$PWD/skills/drafting-excalidraw-boards" ~/.agents/skills/
+  ```
+
+- **Optional, type `e39g` yourself:** put the command on your PATH. It links to this clone, so it updates with it. The examples below use it; without it, run `node <clone>/dist/bin.js` instead.
+
+  ```sh
+  npm install -g .
+  ```
+
+To update, run `git pull && npm ci` in the clone. The links and the command pick up the new version, but only after `npm ci` rebuilds `dist/`. (`npm install -g github:pomodorozhong/e39g` doesn't work: npm skips the build step for global installs from git.)
 
 ## Quick start
 
@@ -102,13 +121,9 @@ You don't have to use `e39g open`. excalidraw.com, the VS Code Excalidraw extens
 
 ## For agents
 
-[`skills/drafting-excalidraw-boards`](skills/drafting-excalidraw-boards/SKILL.md) is an Agent Skill that runs the whole loop: write the board file, draft, hand over to the user, read the changes back, and confirm before acting on them. To use it with Claude Code, link it into your skills folder:
+[`skills/drafting-excalidraw-boards`](skills/drafting-excalidraw-boards/SKILL.md) is an Agent Skill that runs the whole loop: write the board file, draft, hand over to the user, read the changes back, and confirm before acting on them. [Install](#install) says how to link it for Claude Code or Codex.
 
-```sh
-ln -s "$PWD/skills/drafting-excalidraw-boards" ~/.claude/skills/   # run in the clone
-```
-
-The skill runs the CLI from the clone it's linked from, so after `npm ci` this link is all an agent needs: `npm install -g .` is only for typing `e39g` yourself. For other agents, link the same folder into their skills folder, such as `~/.agents/skills/` for Codex.
+The skill finds the CLI by following its own folder back to the clone it's linked from, so the agent needs no `e39g` command on PATH. A copy of the skill made some other way, such as with `npx skills add`, can't do that, and uses the `e39g` command on PATH instead.
 
 ## Development
 
