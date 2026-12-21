@@ -14,7 +14,7 @@ import {
   type ExScene,
   type FontName,
 } from "../excalidraw/elements.js";
-import type { CardColor, KanbanBoard, KanbanCard } from "./schema.js";
+import type { CardColor, KanbanBoard, KanbanCard, KanbanLink } from "./schema.js";
 
 export const LAYOUT = {
   columnWidth: 300,
@@ -236,7 +236,12 @@ export function draftKanban(board: KanbanBoard): ExScene {
     noteY += textHeight(wrapped, SMALL_FONT_SIZE) + 12;
   }
 
-  (board.links ?? []).forEach((link, i) => {
+  const links = board.links ?? [];
+  const isAcross = (link: KanbanLink) => link.from !== link.to && columnOf.get(link.from) !== columnOf.get(link.to);
+  const bottomSlots = bottomAttachments(links, cardBoxes, isAcross);
+  // Horizontal runs already drawn, so a second arrow along the same line moves up a little.
+  const runs: { y: number; x1: number; x2: number }[] = [];
+  links.forEach((link, i) => {
     const from = cardBoxes.get(link.from);
     const to = cardBoxes.get(link.to);
     if (!from || !to) return;
@@ -244,11 +249,22 @@ export function draftKanban(board: KanbanBoard): ExScene {
     // Between columns, an elbow arrow runs down from the bottom of one card, across through the
     // room left under both cards, and up into the bottom of the other, so neither it nor its label
     // hides in the gap. In one column, it runs straight down or up.
-    const across = link.from !== link.to && columnOf.get(link.from) !== columnOf.get(link.to);
-    const bottom = (b: ExElement) => ({ x: b.x + b.width / 2, y: b.y + b.height + 4, fixedPoint: [0.5, (b.height + 4) / b.height] as [number, number] });
-    const start = across ? bottom(from) : edgePoint(from, to);
-    const end = across ? bottom(to) : edgePoint(to, from);
-    const underY = across ? Math.max(start.y, end.y) + LAYOUT.linkRoom - 20 : undefined;
+    const across = isAcross(link);
+    const bottom = (b: ExElement, fraction: number) => ({
+      x: b.x + b.width * fraction,
+      y: b.y + b.height + 4,
+      fixedPoint: [fraction, (b.height + 4) / b.height] as [number, number],
+    });
+    const start = across ? bottom(from, bottomSlots.get(`${i}:start`) ?? 0.5) : edgePoint(from, to);
+    const end = across ? bottom(to, bottomSlots.get(`${i}:end`) ?? 0.5) : edgePoint(to, from);
+    let underY = across ? Math.max(start.y, end.y) + LAYOUT.linkRoom - 20 : undefined;
+    if (underY !== undefined) {
+      const x1 = Math.min(start.x, end.x);
+      const x2 = Math.max(start.x, end.x);
+      const lowest = Math.max(start.y, end.y) + 10;
+      while (underY - 10 >= lowest && runs.some((r) => r.y === underY && r.x1 < x2 && x1 < r.x2)) underY -= 10;
+      runs.push({ y: underY, x1, x2 });
+    }
     const a = arrow(id, { ...start, elementId: from.id }, { ...end, elementId: to.id }, tag({ kind: "link" }), underY);
     from.boundElements = [...(from.boundElements ?? []), { type: "arrow", id }];
     to.boundElements = [...(to.boundElements ?? []), { type: "arrow", id }];
@@ -269,6 +285,50 @@ export function draftKanban(board: KanbanBoard): ExScene {
     currentItemFillStyle: "solid",
     currentItemRoundness: "sharp",
   });
+}
+
+/**
+ * Where each arrow between columns meets a card's bottom edge, as a fraction of the card's width,
+ * keyed `<link index>:start` or `<link index>:end`. A card with one such arrow keeps it at the
+ * middle. With more, they spread out so none share a line, ordered by where the other card is,
+ * so arrows heading left sit on the left. When an arrow in the same column leaves or enters the
+ * card's bottom, the middle stays free for it: arrows to the left of the card take the left half,
+ * the rest the right half.
+ */
+function bottomAttachments(
+  links: KanbanLink[],
+  boxes: Map<string, ExElement>,
+  isAcross: (link: KanbanLink) => boolean,
+): Map<string, number> {
+  const centreX = (b: ExElement) => b.x + b.width / 2;
+  const uses = new Map<string, { key: string; towardX: number }[]>();
+  const middleTaken = new Set<string>();
+  links.forEach((link, i) => {
+    const from = boxes.get(link.from);
+    const to = boxes.get(link.to);
+    if (!from || !to || link.from === link.to) return;
+    if (!isAcross(link)) {
+      // A straight arrow in one column leaves the upper card's bottom.
+      middleTaken.add(from.y < to.y ? link.from : link.to);
+      return;
+    }
+    uses.set(link.from, [...(uses.get(link.from) ?? []), { key: `${i}:start`, towardX: centreX(to) }]);
+    uses.set(link.to, [...(uses.get(link.to) ?? []), { key: `${i}:end`, towardX: centreX(from) }]);
+  });
+  const slots = new Map<string, number>();
+  const spread = (list: { key: string }[], lo: number, hi: number) =>
+    list.forEach((u, k) => slots.set(u.key, lo + ((hi - lo) * (k + 1)) / (list.length + 1)));
+  for (const [card, list] of uses) {
+    const sorted = [...list].sort((a, b) => a.towardX - b.towardX || (a.key < b.key ? -1 : 1));
+    if (!middleTaken.has(card)) {
+      spread(sorted, 0, 1);
+      continue;
+    }
+    const x = centreX(boxes.get(card)!);
+    spread(sorted.filter((u) => u.towardX < x), 0, 0.5);
+    spread(sorted.filter((u) => u.towardX >= x), 0.5, 1);
+  }
+  return slots;
 }
 
 /** Where a line from the centre of `from` toward the centre of `to` leaves `from`'s box. */

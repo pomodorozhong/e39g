@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { draftKanban, elementIds } from "./draft.js";
 import { find, sampleBoard } from "./fixtures.js";
+import { parseKanbanBoard } from "./schema.js";
 
 describe("draftKanban", () => {
   const scene = draftKanban(sampleBoard());
@@ -52,6 +53,51 @@ describe("draftKanban", () => {
   test("draws clean lines, not hand-drawn ones, and starts new shapes that way", () => {
     expect(new Set(scene.elements.map((e) => e.roughness))).toEqual(new Set([0]));
     expect(scene.appState.currentItemRoughness).toBe(0);
+  });
+
+  test("gives every arrow its own point on a card, keeping the middle for an arrow in the same column", () => {
+    const board = parseKanbanBoard({
+      template: "kanban",
+      title: "Garden",
+      columns: [{ id: "now", label: "Now" }, { id: "soon", label: "Soon" }, { id: "later", label: "Later" }],
+      cards: [
+        { id: "buy-seeds", column: "now", text: "Buy seeds" },
+        { id: "dig-bed", column: "soon", text: "Dig the bed" },
+        { id: "sow", column: "soon", text: "Sow the seeds" },
+        { id: "water", column: "later", text: "Water them" },
+        { id: "fence", column: "now", text: "Mend the fence" },
+      ],
+      links: [
+        { from: "buy-seeds", to: "dig-bed" },
+        { from: "dig-bed", to: "sow" },
+        { from: "dig-bed", to: "water" },
+        { from: "fence", to: "dig-bed" },
+      ],
+    });
+    const drawn = draftKanban(board);
+    const ends = [0, 1, 2, 3].flatMap((i) => {
+      const a = find(drawn, elementIds.link(i));
+      const last = a.points![a.points!.length - 1];
+      return [
+        { card: a.startBinding!.elementId, x: Math.round(a.x), y: Math.round(a.y) },
+        { card: a.endBinding!.elementId, x: Math.round(a.x + last[0]), y: Math.round(a.y + last[1]) },
+      ];
+    });
+    const onDig = ends.filter((e) => e.card === elementIds.card("dig-bed"));
+    expect(onDig).toHaveLength(4);
+    expect(new Set(onDig.map((e) => `${e.x},${e.y}`)).size).toBe(4);
+    const dig = find(drawn, elementIds.card("dig-bed"));
+    const middle = dig.x + dig.width / 2;
+    // The arrow down to "Sow" keeps the middle; arrows from the left column come in left of it, the one to the right column leaves right of it.
+    const across = (i: number) => find(drawn, elementIds.link(i));
+    expect(across(1).x).toBeCloseTo(middle);
+    expect(across(0).x + across(0).points![3][0]).toBeLessThan(middle);
+    expect(across(3).x + across(3).points![3][0]).toBeLessThan(middle);
+    expect(across(2).x).toBeGreaterThan(middle);
+    // The two arrows coming in from the left don't run along the same line.
+    const run = (i: number) => ({ y: across(i).y + across(i).points![1][1] });
+    expect(run(0).y).not.toBe(run(3).y);
+    expect(JSON.stringify(draftKanban(board))).toBe(JSON.stringify(drawn));
   });
 
   test("runs an elbow arrow between columns under both cards, with its label in the room left there", () => {
