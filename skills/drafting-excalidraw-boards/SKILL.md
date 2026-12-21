@@ -12,21 +12,23 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-The `e39g` CLI and Node.js 20 or later. e39g isn't on npm yet, so it's installed from a clone of https://github.com/pomodorozhong/e39g:
+Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.1.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
-```sh
-git clone https://github.com/pomodorozhong/e39g.git
-cd e39g
-npm ci                # also builds dist/
-npm install -g .      # puts the e39g command on PATH
-```
+1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
+   - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
+   - If it has no `dist/`, it was never built. Ask the user before running `npm ci` in it, which installs its packages and builds `dist/`.
+2. Otherwise, such as when the skill was copied on its own, use the `e39g` command on PATH. If it isn't found, show the user these commands and ask before running them, since they clone a repo and install a global command. Stop until it's installed.
 
-Before step 1, run `e39g --help`. If the command isn't found:
+   ```sh
+   git clone https://github.com/pomodorozhong/e39g.git
+   cd e39g
+   npm ci                # also builds dist/
+   npm install -g .      # puts the e39g command on PATH
+   ```
 
-1. Look for an existing clone, such as `~/repo/e39g` or wherever the user keeps repos, with a built `dist/bin.js` in it. If there is one, run e39g as `node <clone>/dist/bin.js` for the rest of the session, and tell the user that `npm install -g .` in the clone would put `e39g` on PATH.
-2. If there's no clone, show the user the install commands above and ask before running them: they clone a repo and install a global command. Stop until it's installed.
+   Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build step for global installs from git, so the command is broken.
 
-Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build step for global installs from git, so the command is broken.
+Then run `e39g --version`. If it prints an older version than this skill needs, or fails with `Unknown command "--version"`, the CLI is older than this skill and may lack what the steps below use. Tell the user, and ask before running `git pull && npm ci` in the checkout it was built from.
 
 ## 1. Write the board file
 

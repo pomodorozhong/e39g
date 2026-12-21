@@ -22,5 +22,6 @@ Run `npm run check` before every commit: type checks, the tests, and a check tha
 - e39g writes Excalidraw elements itself rather than through Excalidraw's own builder, which needs a browser. Tests load drafted boards with Excalidraw's real loader (in jsdom), so check that any new element still survives it.
 - Everything a drawing means must be readable from the drawing: e39g's data goes in each element's `customData.e39g`, and columns are frames.
 - Drafting must give the same file every time for the same board file.
+- When the skill starts using something new in the CLI, raise `version` in `package.json` and the "needs e39g <version> or later" line in the skill's Requirements section, so an agent with an older CLI is told to update it. A test checks the skill never asks for a newer version than `package.json`.
 - Keep test and example content made up: no real people, projects, or issue numbers.
 - Write docs in plain English, one paragraph per line, with no hard wrapping.

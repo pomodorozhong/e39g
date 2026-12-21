@@ -108,6 +108,8 @@ You don't have to use `e39g open`. excalidraw.com, the VS Code Excalidraw extens
 ln -s "$PWD/skills/drafting-excalidraw-boards" ~/.claude/skills/   # run in the clone
 ```
 
+The skill runs the CLI from the clone it's linked from, so after `npm ci` this link is all an agent needs: `npm install -g .` is only for typing `e39g` yourself. For other agents, link the same folder into their skills folder, such as `~/.agents/skills/` for Codex.
+
 ## Development
 
 ```sh
