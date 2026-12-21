@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -29,7 +30,12 @@ Usage:
       Read the drawing back into its board file and list what changed.
   e39g schema [kanban|dependencies]
       Print the JSON schema for a template's board files (kanban by default).
+  e39g --version
+      Print the version of e39g.
 `;
+
+/** The version in package.json, which sits one folder up from both src/ and dist/. */
+export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 class UsageError extends Error {}
 
@@ -278,6 +284,11 @@ export async function main(argv: string[]): Promise<number> {
         console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : kanbanJsonSchema(), null, 2));
         break;
       }
+      case "--version":
+      case "-v":
+      case "version":
+        console.log(VERSION);
+        break;
       case undefined:
       case "help":
       case "--help":

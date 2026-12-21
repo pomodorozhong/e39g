@@ -159,3 +159,10 @@ test("schema prints either template's schema", async () => {
   expect(JSON.parse(out.join("\n")).title).toBe("e39g dependencies board");
   expect(await main(["schema", "gantt"])).toBe(2);
 });
+
+test("--version prints the version in package.json", async () => {
+  const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  out = [];
+  expect(await main(["--version"])).toBe(0);
+  expect(out).toEqual([pkg.version]);
+});
