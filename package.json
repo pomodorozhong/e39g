@@ -39,7 +39,7 @@
     "url": "git+https://github.com/pomodorozhong/e39g.git"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && vite build && node scripts/copy-fonts.mjs",
+    "build": "tsc -p tsconfig.json && vite build && node scripts/copy-fonts.mjs && node scripts/write-version.mjs",
     "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.app.json",
     "test": "vitest run",
     "schema": "tsx scripts/write-schema.ts",

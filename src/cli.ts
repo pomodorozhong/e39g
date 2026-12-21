@@ -12,6 +12,7 @@ import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
 import { BoardFileError, kanbanJsonSchema, parseKanbanBoard, type KanbanBoard } from "./kanban/schema.js";
 import { RenderError, renderToFile } from "./render/render.js";
+import { readVersion } from "./version.js";
 
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
@@ -29,7 +30,11 @@ Usage:
       Read the drawing back into its board file and list what changed.
   e39g schema [kanban|dependencies]
       Print the JSON schema for a template's board files (kanban by default).
+  e39g --version
+      Print the version of e39g.
 `;
+
+export const VERSION = readVersion(new URL(".", import.meta.url));
 
 class UsageError extends Error {}
 
@@ -278,6 +283,11 @@ export async function main(argv: string[]): Promise<number> {
         console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : kanbanJsonSchema(), null, 2));
         break;
       }
+      case "--version":
+      case "-v":
+      case "version":
+        console.log(VERSION);
+        break;
       case undefined:
       case "help":
       case "--help":

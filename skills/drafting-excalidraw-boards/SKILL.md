@@ -12,21 +12,23 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-The `e39g` CLI and Node.js 20 or later. e39g isn't on npm yet, so it's installed from a clone of https://github.com/pomodorozhong/e39g:
+Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.1.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
-```sh
-git clone https://github.com/pomodorozhong/e39g.git
-cd e39g
-npm ci                # also builds dist/
-npm install -g .      # puts the e39g command on PATH
-```
+1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
+   - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
+   - If it has no `dist/`, it was never built. Ask the user before running `npm ci` in it, which installs its packages and builds `dist/`.
+2. Otherwise, such as when the skill was copied on its own, use the `e39g` command on PATH. If it isn't found, show the user these commands and ask before running them, since they clone a repo and install a global command. Stop until it's installed.
 
-Before step 1, run `e39g --help`. If the command isn't found:
+   ```sh
+   git clone https://github.com/pomodorozhong/e39g.git
+   cd e39g
+   npm ci                # also builds dist/
+   npm install -g .      # puts the e39g command on PATH
+   ```
 
-1. Look for an existing clone, such as `~/repo/e39g` or wherever the user keeps repos, with a built `dist/bin.js` in it. If there is one, run e39g as `node <clone>/dist/bin.js` for the rest of the session, and tell the user that `npm install -g .` in the clone would put `e39g` on PATH.
-2. If there's no clone, show the user the install commands above and ask before running them: they clone a repo and install a global command. Stop until it's installed.
+   Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build step for global installs from git, so the command is broken.
 
-Don't install it from `github:pomodorozhong/e39g` with npm: npm skips the build step for global installs from git, so the command is broken.
+Then run `e39g --version`. If it prints an older version than this skill needs, or fails with `Unknown command "--version"`, the CLI is older than this skill and may lack what the steps below use. Tell the user, and ask before updating it: in the checkout from step 1, run `git pull && npm ci`. For an `e39g` on PATH, `realpath "$(command -v e39g)"` shows the file it runs; if that's `<checkout>/dist/bin.js` in an e39g checkout, run the same there. Otherwise, ask the user how they installed e39g.
 
 ## 1. Write the board file
 
@@ -89,7 +91,7 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 
 1. Run `e39g draft <name>.json`. It writes `<name>.excalidraw` next to it, and refuses to draw over an existing drawing because the user may have edited it. If one exists, run step 3 on it first. Use `--force` only when the user says to throw their edits away.
 2. Check the drawing before handing it over: run `e39g render <name>.excalidraw` and look at the PNG it writes. It is drawn by Excalidraw itself, so it shows what the user will see: clipped words, arrows through cards, a board too wide to read. Fix the board file and draft again if something's wrong. Don't judge a drawing from its JSON or from a picture you made another way. If `render` says it can't find Chrome, say so and skip this check.
-3. Ask the user to run `e39g open <name>.excalidraw`, or run it yourself in the background if they ask. It opens a local editor that saves to the file as they go. They can also open the file in excalidraw.com or another Excalidraw editor and save it back to the same path.
+3. Ask the user to run `e39g open <name>.excalidraw`, written the way you run e39g: if that's `node <checkout>/dist/bin.js`, give them `node <checkout>/dist/bin.js open <name>.excalidraw` with the real path, since `e39g` may not be on their PATH. Or run it yourself in the background if they ask. It opens a local editor that saves to the file as they go. They can also open the file in excalidraw.com or another Excalidraw editor and save it back to the same path.
 4. Tell them, in a line or two, what the drawing understands. For kanban:
    - Drag cards between columns and lanes, and up or down to reorder them.
    - Add a card by drawing a box and typing in it; delete one by deleting its box.
