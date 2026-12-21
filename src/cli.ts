@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -13,6 +12,7 @@ import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
 import { BoardFileError, kanbanJsonSchema, parseKanbanBoard, type KanbanBoard } from "./kanban/schema.js";
 import { RenderError, renderToFile } from "./render/render.js";
+import { readVersion } from "./version.js";
 
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
@@ -34,8 +34,7 @@ Usage:
       Print the version of e39g.
 `;
 
-/** The version in package.json, which sits one folder up from both src/ and dist/. */
-export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+export const VERSION = readVersion(new URL(".", import.meta.url));
 
 class UsageError extends Error {}
 
