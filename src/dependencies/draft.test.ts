@@ -142,6 +142,34 @@ describe("draftDependencies", () => {
     for (const a of arrows) for (const [x] of a.points!) expect(a.x + x, a.id).toBeLessThan(nextLeft);
   });
 
+  test("never runs one arrow along another, as when one leaves a card at the height another enters a card", () => {
+    // r's arrow leaves at the height app's arrow comes in, and both turn in the same gap.
+    const board = draftDependencies(
+      parseDependenciesBoard({
+        template: "dependencies",
+        title: "T",
+        groups: { owner: [{ id: "you", label: "You" }, { id: "agent", label: "Agents" }] },
+        lanes: "owner",
+        tasks: [
+          { id: "p", groups: { owner: "you" }, text: "Pick" },
+          { id: "r", groups: { owner: "agent" }, text: "Rewrite", blocks: ["p"] },
+          { id: "g", groups: { owner: "agent" }, text: "Grade", blocks: ["app"] },
+          { id: "app", groups: { owner: "agent" }, text: "App" },
+        ],
+      }),
+    );
+    const runs = board.elements
+      .filter((e) => e.type === "arrow")
+      .flatMap((a) =>
+        a.points!.slice(1).flatMap(([x1, y1], i) => {
+          const [x0, y0] = a.points![i]!;
+          return y0 === y1 ? [{ id: a.id, y: a.y + y0, x0: a.x + Math.min(x0, x1), x1: a.x + Math.max(x0, x1) }] : [];
+        }),
+      );
+    expect(runs.some((r) => runs.some((q) => q.id !== r.id && Math.abs(q.y - r.y) < 4))).toBe(true);
+    for (const r of runs) for (const q of runs) if (q.id !== r.id && Math.abs(q.y - r.y) < 4) expect(r.x1 < q.x0 || q.x1 < r.x0, `${r.id} along ${q.id}`).toBe(true);
+  });
+
   test("leaves off an arrow into a done task from one that isn't done, rather than draw it backwards", () => {
     const board = parseDependenciesBoard({
       template: "dependencies",

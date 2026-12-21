@@ -362,35 +362,67 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
     }
   }
   const share = (e: { from: string; to: string }, key: "from" | "to") => spread.get(`${key}:${e.from}:${e.to}`)!;
-  const lanesUsed = new Map<number, number>();
   const gap = 4;
-  // Where an arrow turns: 28 in from a card's side, then 14 further for each arrow before it into the same
-  // column. The turns cycle through as many places as fit in the gap between columns, so they never reach a card.
-  const turns = Math.floor((L.columnGap - 2 * gap - 2 * 28) / 14) + 1;
-  for (const e of drawn) {
+  // First pick each arrow's route with a turn in the middle of a gap: straight across then down into its
+  // target (late), down first then across (early), or under the cards in between (channel). The gaps between
+  // columns hold no cards, so where exactly an arrow turns in a gap doesn't change which route is clear.
+  type Turn = { gap: number; yIn: number; yOut: number; x?: number };
+  const routes = drawn.map((e, i) => {
     const a = boxes.get(e.from)!;
     const b = boxes.get(e.to)!;
     const sx = a.x + W + gap;
     const sy = a.y + a.height * share(e, "from");
     const tx = b.x - gap;
     const ty = b.y + b.height * share(e, "to");
-    const k = Math.round(b.x);
-    const count = lanesUsed.get(k) ?? 0;
-    lanesUsed.set(k, count + 1);
-    const n = count % turns;
     const others = [...boxes.entries()].filter(([id]) => id !== e.from && id !== e.to).map(([id, box]) => ({ box, ...extents.get(id)! }));
     const clear = (y: number, x0: number, x1: number) =>
       !others.some(({ box, top, bottom }) => box.x - L.arrowClearance < Math.max(x0, x1) && box.x + W + L.arrowClearance > Math.min(x0, x1) && y > top - 8 && y < bottom + 8);
-    const late = tx - 28 - n * 14;
-    const early = sx + 28 + n * 14;
-    let points: [number, number][];
-    if (clear(sy, sx, late)) points = [[sx, sy], [late, sy], [late, ty], [tx, ty]];
-    else if (clear(ty, early, tx)) points = [[sx, sy], [early, sy], [early, ty], [tx, ty]];
-    else {
-      const between = others.filter(({ box }) => box.x > a.x + W && box.x < b.x);
-      const channel = Math.max(sy, ty, ...between.map(({ bottom }) => bottom + 20)) + count * 12;
-      points = [[sx, sy], [early, sy], [early, channel], [late, channel], [late, ty], [tx, ty]];
-    }
+    const mid = L.columnGap / 2;
+    const afterA = Math.round(a.x + W);
+    const beforeB = Math.round(b.x - L.columnGap);
+    if (clear(sy, sx, b.x - mid)) return { e, a, b, sx, sy, tx, ty, turns: [{ gap: beforeB, yIn: sy, yOut: ty }] as Turn[] };
+    if (clear(ty, a.x + W + mid, tx)) return { e, a, b, sx, sy, tx, ty, turns: [{ gap: afterA, yIn: sy, yOut: ty }] as Turn[] };
+    const between = others.filter(({ box }) => box.x > a.x + W && box.x < b.x);
+    const intoB = drawn.slice(0, i).filter((d) => boxes.get(d.to)!.x === b.x).length;
+    const channel = Math.max(sy, ty, ...between.map(({ bottom }) => bottom + 20)) + intoB * 12;
+    return { e, a, b, sx, sy, tx, ty, channel, turns: [{ gap: afterA, yIn: sy, yOut: channel }, { gap: beforeB, yIn: channel, yOut: ty }] as Turn[] };
+  });
+
+  // Then share out the places to turn in each gap. A turn's run in comes from the left at yIn and its run out
+  // leaves to the right at yOut, so the order of two turns decides whether a run lies along the other arrow's
+  // run (the worst: two arrows look like one) or crosses its upright. Pick the order with the least of both.
+  const touch = 4;
+  const costLeftOf = (p: Turn, q: Turn) => {
+    const within = (y: number, t: Turn) => y > Math.min(t.yIn, t.yOut) + touch && y < Math.max(t.yIn, t.yOut) - touch;
+    let cost = 0;
+    // p left of q: p's run out passes q's upright, and q's run in passes p's upright.
+    if (Math.abs(p.yOut - q.yIn) <= touch || Math.abs(p.yOut - q.yOut) <= touch) cost += 100;
+    if (within(p.yOut, q)) cost += 1;
+    if (within(q.yIn, p)) cost += 1;
+    return cost;
+  };
+  const byGap = new Map<number, Turn[]>();
+  for (const r of routes) for (const t of r.turns) byGap.set(t.gap, [...(byGap.get(t.gap) ?? []), t]);
+  const room = L.columnGap - 2 * gap - 2 * 28;
+  for (const [gapLeft, ts] of byGap) {
+    const order = orderTurns(ts, costLeftOf);
+    const step = order.length > 1 ? Math.min(20, room / (order.length - 1)) : 0;
+    const fit = Math.floor(room / 14) + 1;
+    order.forEach((t, i) => {
+      // More turns than fit 14 apart: cycle through the places, so they never reach a card.
+      const slots = Math.min(order.length, fit);
+      const s = order.length > fit ? 14 : step;
+      t.x = gapLeft + L.columnGap / 2 + ((i % slots) - (slots - 1) / 2) * s;
+    });
+  }
+
+  for (const r of routes) {
+    const { e, a, b, sx, sy, tx, ty } = r;
+    const [first, second] = r.turns;
+    const points: [number, number][] =
+      second === undefined
+        ? [[sx, sy], [first!.x!, sy], [first!.x!, ty], [tx, ty]]
+        : [[sx, sy], [first!.x!, sy], [first!.x!, r.channel!], [second.x!, r.channel!], [second.x!, ty], [tx, ty]];
     const id = elementIds.blocks(e.from, e.to);
     elements.push(
       elbowArrow(id, points, { elementId: a.id, fixedPoint: [1 + gap / W, share(e, "from")], gap }, { elementId: b.id, fixedPoint: [-gap / W, share(e, "to")], gap }, { customData: tag({ kind: "blocks" }) }),
@@ -405,6 +437,37 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
     currentItemFillStyle: "solid",
     currentItemRoundness: "sharp",
   });
+}
+
+/**
+ * Orders the turns in one gap from left to right, cheapest first by `costLeftOf(p, q)`: every order for a
+ * few turns, and for more, the turn that costs least to put next, one at a time.
+ */
+export function orderTurns<T>(turns: T[], costLeftOf: (p: T, q: T) => number): T[] {
+  const total = (order: T[]) => order.reduce((s, p, i) => s + order.slice(i + 1).reduce((t, q) => t + costLeftOf(p, q), 0), 0);
+  if (turns.length <= 6) {
+    let best = turns;
+    let bestCost = total(turns);
+    const permute = (done: T[], rest: T[]) => {
+      if (rest.length === 0) {
+        const c = total(done);
+        if (c < bestCost) [best, bestCost] = [done, c];
+        return;
+      }
+      rest.forEach((t, i) => permute([...done, t], [...rest.slice(0, i), ...rest.slice(i + 1)]));
+    };
+    permute([], turns);
+    return best;
+  }
+  const rest = [...turns];
+  const order: T[] = [];
+  while (rest.length) {
+    const cost = (p: T) => rest.reduce((s, q) => (q === p ? s : s + costLeftOf(p, q)), 0);
+    let pick = 0;
+    for (let i = 1; i < rest.length; i++) if (cost(rest[i]!) < cost(rest[pick]!)) pick = i;
+    order.push(...rest.splice(pick, 1));
+  }
+  return order;
 }
 
 /** The group field never checked for splits. */
