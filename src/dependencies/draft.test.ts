@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, test } from "vitest";
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
-import { DOING_DOT, describeBoard, draftDependencies, elementIds, FILLS, NO_LANE } from "./draft.js";
+import { DOING_DOT, describeBoard, draftDependencies, elementIds, FILLS, NO_LANE, orderTurns } from "./draft.js";
 import { sampleBoard } from "./fixtures.js";
 import { parseDependenciesBoard } from "./schema.js";
 
@@ -250,6 +250,39 @@ describe("draftDependencies", () => {
     const card = find(scene, elementIds.task("try-search"));
     expect(note.customData).toEqual({ e39g: { kind: "note", near: "try-search" } });
     expect(note.y).toBeGreaterThan(card.y + card.height);
+  });
+});
+
+describe("orderTurns", () => {
+  // A made-up cost of putting turn p left of turn q, the same every run.
+  const costs = (n: number, seed: number) => {
+    let s = seed;
+    const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const table = Array.from({ length: n }, () => Array.from({ length: n }, () => [0, 0, 1, 2, 100][Math.floor(rnd() * 5)]!));
+    return (p: number, q: number) => table[p]![q]!;
+  };
+  const total = (order: number[], costLeftOf: (p: number, q: number) => number) =>
+    order.reduce((s, p, i) => s + order.slice(i + 1).reduce((t, q) => t + costLeftOf(p, q), 0), 0);
+  const orders = (rest: number[]): number[][] => (rest.length ? rest.flatMap((t, i) => orders(rest.filter((_, j) => j !== i)).map((o) => [t, ...o])) : [[]]);
+
+  test("finds the cheapest order of all", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const n = 2 + (seed % 6);
+      const costLeftOf = costs(n, seed);
+      const turns = Array.from({ length: n }, (_, i) => i);
+      const order = orderTurns(turns, costLeftOf);
+      expect([...order].sort()).toEqual(turns);
+      expect(total(order, costLeftOf), `seed ${seed}`).toBe(Math.min(...orders(turns).map((o) => total(o, costLeftOf))));
+    }
+  });
+
+  test("puts a turn right of the one whose run leads into it, even among many", () => {
+    // Turn 0 left of turn 1 costs the most, and so on up; any other pair costs nothing.
+    for (const n of [3, 12, 15]) {
+      const turns = Array.from({ length: n }, (_, i) => i);
+      const order = orderTurns(turns, (p, q) => (q === p + 1 ? 100 : 0));
+      expect(order).toEqual([...turns].reverse());
+    }
   });
 });
 

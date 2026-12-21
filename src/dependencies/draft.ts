@@ -457,32 +457,36 @@ export function draftDependencies(board: DependenciesBoard, options: { lanes?: s
 }
 
 /**
- * Orders the turns in one gap from left to right, cheapest first by `costLeftOf(p, q)`: every order for a
- * few turns, and for more, the turn that costs least to put next, one at a time.
+ * Orders the turns in one gap from left to right, cheapest first by `costLeftOf(p, q)`. Up to 12 turns, the
+ * cheapest order of all, found by the cheapest way to fill each set of leftmost places; for more, the turn
+ * that costs least to put next, one at a time.
  */
 export function orderTurns<T>(turns: T[], costLeftOf: (p: T, q: T) => number): T[] {
-  const total = (order: T[]) => order.reduce((s, p, i) => s + order.slice(i + 1).reduce((t, q) => t + costLeftOf(p, q), 0), 0);
-  if (turns.length <= 6) {
-    let best = turns;
-    let bestCost = total(turns);
-    const permute = (done: T[], rest: T[]) => {
-      if (rest.length === 0) {
-        const c = total(done);
-        if (c < bestCost) [best, bestCost] = [done, c];
-        return;
+  const n = turns.length;
+  const cost = turns.map((p) => turns.map((q) => (p === q ? 0 : costLeftOf(p, q))));
+  // Putting p next, left of every turn not yet placed.
+  const next = (p: number, placed: (q: number) => boolean) => cost[p]!.reduce((s, c, q) => (placed(q) ? s : s + c), 0);
+  if (n <= 12) {
+    // best[m]: the least cost of putting the turns in set m (a bit each) in the leftmost places, and which came last.
+    const best = Array.from({ length: 1 << n }, () => ({ cost: Infinity, last: -1 }));
+    best[0]!.cost = 0;
+    for (let m = 0; m < 1 << n; m++)
+      for (let p = 0; p < n; p++) {
+        if (m & (1 << p)) continue;
+        const c = best[m]!.cost + next(p, (q) => q === p || (m & (1 << q)) !== 0);
+        if (c < best[m | (1 << p)]!.cost) best[m | (1 << p)] = { cost: c, last: p };
       }
-      rest.forEach((t, i) => permute([...done, t], [...rest.slice(0, i), ...rest.slice(i + 1)]));
-    };
-    permute([], turns);
-    return best;
+    const order: T[] = [];
+    for (let m = (1 << n) - 1; m; m &= ~(1 << best[m]!.last)) order.unshift(turns[best[m]!.last]!);
+    return order;
   }
-  const rest = [...turns];
+  const rest = turns.map((_, i) => i);
   const order: T[] = [];
   while (rest.length) {
-    const cost = (p: T) => rest.reduce((s, q) => (q === p ? s : s + costLeftOf(p, q)), 0);
+    const left = (p: number) => next(p, (q) => q === p || !rest.includes(q));
     let pick = 0;
-    for (let i = 1; i < rest.length; i++) if (cost(rest[i]!) < cost(rest[pick]!)) pick = i;
-    order.push(...rest.splice(pick, 1));
+    for (let i = 1; i < rest.length; i++) if (left(rest[i]!) < left(rest[pick]!)) pick = i;
+    order.push(turns[rest.splice(pick, 1)[0]!]!);
   }
   return order;
 }
