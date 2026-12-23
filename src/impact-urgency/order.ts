@@ -2,12 +2,15 @@
 
 type Scored = { impact: number; urgency: number };
 
-/** How far a task is from the top right corner, where impact and urgency are both 100. */
-export const distance = (t: Scored) => Math.hypot(100 - t.impact, 100 - t.urgency);
+/**
+ * How far a task is from the top right corner, where impact and urgency are both 100, squared: the
+ * order is the same, and whole scores give an exact number, so tasks equally far away really tie.
+ */
+const squaredDistance = (t: Scored) => (100 - t.impact) ** 2 + (100 - t.urgency) ** 2;
 
 /** The tasks, nearest the corner first. The higher impact wins a tie, then file order. */
 export function inOrder<T extends Scored>(tasks: readonly T[]): T[] {
-  return [...tasks].sort((a, b) => distance(a) - distance(b) || b.impact - a.impact);
+  return [...tasks].sort((a, b) => squaredDistance(a) - squaredDistance(b) || b.impact - a.impact);
 }
 
 export const ZONES = { do: "Do first", schedule: "Schedule", hand: "Hand off", drop: "Drop" } as const;

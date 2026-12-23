@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./board-file.js";
+import { describeBoard } from "./draft.js";
 import { sampleBoard } from "./fixtures.js";
 import { inOrder, zoneOf } from "./order.js";
 import { BoardFileError, impactUrgencyJsonSchema, parseImpactUrgencyBoard } from "./schema.js";
@@ -31,6 +32,20 @@ describe("parseImpactUrgencyBoard", () => {
 test("the order is by distance from the top right corner, higher impact first on a tie", () => {
   const at = (id: string, impact: number, urgency: number) => ({ id, impact, urgency });
   expect(inOrder([at("low", 10, 10), at("urgent", 60, 80), at("matters", 80, 60), at("both", 90, 90)]).map((t) => t.id)).toEqual(["both", "matters", "urgent", "low"]);
+});
+
+test("tasks exactly as far from the corner count as a tie, even when their distance isn't a whole number", () => {
+  // Both are √5200 away, which Math.hypot rounds differently for each.
+  const board = parseImpactUrgencyBoard({
+    ...minimal,
+    tasks: [
+      { id: "lower", text: "Lower", impact: 60, urgency: 40 },
+      { id: "higher", text: "Higher", impact: 76, urgency: 32 },
+    ],
+    stop: { after: 1 },
+  });
+  expect(inOrder(board.tasks).map((t) => t.id)).toEqual(["higher", "lower"]);
+  expect(describeBoard(board)).toEqual(['Above "This week stops here": Higher']);
 });
 
 test("a task on a middle line is in the lower zone", () => {
