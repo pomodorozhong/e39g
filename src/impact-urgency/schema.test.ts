@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./board-file.js";
 import { describeBoard } from "./draft.js";
-import { sampleBoard } from "./fixtures.js";
+import { groupedBoard, sampleBoard } from "./fixtures.js";
 import { inOrder, zoneOf } from "./order.js";
 import { BoardFileError, impactUrgencyJsonSchema, parseImpactUrgencyBoard } from "./schema.js";
 
@@ -22,6 +22,10 @@ describe("parseImpactUrgencyBoard", () => {
     ["axis words too long to fit", { ...minimal, axes: { impact: { high: "x".repeat(31) } } }, "axes.impact.high"],
     ["a stop line after part of a task", { ...minimal, stop: { after: 1.5 } }, "stop.after"],
     ["a note near an unknown task", { ...minimal, notes: [{ text: "n", near: "b" }] }, 'notes.0.near: no task has the id "b"'],
+    ["a task in an unknown group", { ...minimal, tasks: [{ ...task, group: "g" }] }, 'tasks.0.group: no group has the id "g"'],
+    ["a duplicate group", { ...minimal, groups: [{ id: "g", label: "G" }, { id: "g", label: "H" }] }, 'duplicate group id "g"'],
+    ["two groups of one colour", { ...minimal, groups: [{ id: "g", label: "G", color: "red" }, { id: "h", label: "H", color: "red" }] }, "groups.1.color: another group is already red"],
+    ["more groups than colours", { ...minimal, groups: Array.from({ length: 7 }, (_, i) => ({ id: `g${i}`, label: "G" })) }, "groups"],
     ["an unknown field", { ...minimal, lanes: [] }, "lanes"],
   ])("rejects %s", (_name, value, message) => {
     expect(() => parseImpactUrgencyBoard(value)).toThrow(BoardFileError);
@@ -53,8 +57,10 @@ test("a task on a middle line is in the lower zone", () => {
   expect(zoneOf({ impact: 51, urgency: 50 })).toBe("schedule");
 });
 
-test("the board file round-trips, and leaves out empty optional parts", () => {
-  const text = formatImpactUrgencyBoard(sampleBoard());
+test.each([sampleBoard(), groupedBoard()])("the board file round-trips, and leaves out empty optional parts", (board) => {
+  const text = formatImpactUrgencyBoard(board);
+  const { $schema: _, ...back } = parseImpactUrgencyBoard(JSON.parse(text));
+  expect(back).toEqual(board);
   expect(formatImpactUrgencyBoard(parseImpactUrgencyBoard(JSON.parse(text)))).toBe(text);
-  expect(JSON.parse(formatImpactUrgencyBoard(parseImpactUrgencyBoard({ ...minimal, axes: { impact: {} }, notes: [] })))).toEqual({ $schema: impactUrgencyJsonSchema().$id, ...minimal });
+  expect(JSON.parse(formatImpactUrgencyBoard(parseImpactUrgencyBoard({ ...minimal, axes: { impact: {} }, groups: [], notes: [] })))).toEqual({ $schema: impactUrgencyJsonSchema().$id, ...minimal });
 });

@@ -18,12 +18,14 @@ export function formatImpactUrgencyBoard(board: ImpactUrgencyBoard): string {
     if (low || high) axes[name] = { ...(low ? { low } : {}), ...(high ? { high } : {}) };
   }
   if (Object.keys(axes).length) out.axes = axes;
+  if (board.groups?.length) out.groups = board.groups.map((g) => ({ id: g.id, label: g.label, ...(g.color ? { color: g.color } : {}) }));
   out.tasks = board.tasks.map((t) => ({
     id: t.id,
     text: t.text,
     impact: t.impact,
     urgency: t.urgency,
     ...(t.effort ? { effort: t.effort } : {}),
+    ...(t.group ? { group: t.group } : {}),
     ...(t.data && Object.keys(t.data).length ? { data: t.data } : {}),
   }));
   if (board.stop) out.stop = { after: board.stop.after, ...(board.stop.label ? { label: board.stop.label } : {}) };

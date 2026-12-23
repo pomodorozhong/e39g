@@ -12,7 +12,7 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.2.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
+Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.3.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
 1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
    - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
@@ -109,6 +109,7 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 - The order is the distance from the top right corner, with both scores counting equally. e39g works it out, so never store a rank.
 - `axes` says what the ends mean on this board. Use words that settle an argument, such as "Keeps the shop open", at most 30 characters.
 - `effort` is `"hour"`, `"day"` (the default) or `"weeks"`. It sets the dot's size, not the order.
+- `groups` colours the dots by something the user wants to tell apart, such as the project: `"groups": [{ "id": "shop", "label": "Shop" }]`, then `"group": "shop"` on each of its tasks. At most six. Leave out `color` and e39g picks one for each. Leave `groups` out when nothing needs telling apart: the board is then black and grey.
 - `stop.after` is how many tasks there is room for. Leave `stop` out if the user hasn't said, or set a guess and say it's one. `stop.label` changes the words from "This week stops here".
 - Keep it to about 20 tasks. With more, words overlap where tasks share a spot.
 
@@ -133,6 +134,7 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 
    For impact and urgency:
    - Drag a dot to change its impact (up) and urgency (right). To change its effort, double-click it and resize it.
+   - On a board with groups, fill a dot with another group's colour to change its group, or grey to take it out.
    - Drag the red stop line up or down the list to change how much fits.
    - Copy a dot and change its words, or draw a box and type in it, to add a task; delete a dot to remove one.
    - Edit the words beside a dot, at the ends of the axes, or on the stop line.

@@ -1,6 +1,7 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
 import { addedId, shapeCode } from "../kanban/ids.js";
 import { elementIds, LAYOUT, RADIUS, type Axis, type End, type ImpactUrgencyE39gData } from "./draft.js";
+import { groupOfFill } from "./groups.js";
 import { inOrder, ZONES, zoneOf } from "./order.js";
 import {
   AXIS_WORDS,
@@ -11,6 +12,7 @@ import {
   MAX_AXIS_WORDS,
   type Effort,
   type ImpactUrgencyBoard,
+  type ImpactUrgencyGroup,
   type ImpactUrgencyNote,
   type ImpactUrgencyTask,
 } from "./schema.js";
@@ -20,11 +22,12 @@ type Scores = { impact: number; urgency: number };
 export type Change =
   | { type: "title-changed"; from: string; to: string }
   | { type: "axis-reworded"; axis: Axis; end: End; from: string; to: string }
-  | ({ type: "task-added"; task: string; text: string } & Scores)
+  | ({ type: "task-added"; task: string; text: string; group?: string } & Scores)
   | { type: "task-removed"; task: string; text: string }
   | { type: "task-edited"; task: string; from: string; to: string }
   | { type: "task-moved"; task: string; text: string; from: Scores; to: Scores }
   | { type: "effort-changed"; task: string; text: string; from: Effort; to: Effort }
+  | { type: "group-changed"; task: string; text: string; from?: string; to?: string }
   | { type: "stop-moved"; from: number; to: number }
   | { type: "stop-reworded"; from: string; to: string }
   | { type: "stop-added"; after: number }
@@ -130,6 +133,15 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
       if (before !== undefined || words !== AXIS_WORDS[axis][end]) axes[axis] = { ...axes[axis], [end]: words };
     }
 
+  // Groups: the board file's, or without one those in the drawing's key.
+  const drawnGroups = elements.flatMap((e): ImpactUrgencyGroup[] => {
+    const d = e39g(e);
+    return d?.kind === "group" && e.id === elementIds.groupDot(d.id) ? [{ id: d.id, label: d.label, color: d.color }] : [];
+  });
+  const groups = (previous ? previous.groups : drawnGroups) ?? [];
+  // A drawing made before the board file got its groups shows none, so its colours can't change them.
+  const showsGroups = groups.length > 0 && elements.some((e) => e39g(e)?.kind === "group" || Boolean((e39g(e) as { drawn?: { group?: string } } | undefined)?.drawn?.group));
+
   // Tasks: e39g's dots and copies of them, plus shapes with words typed in them.
   const boundTextOf = (shape: ExElement) => elements.find((t) => t.type === "text" && t.containerId === shape.id);
   const shapes = elements.filter((e) => SHAPES.has(e.type) && !used.has(e));
@@ -157,6 +169,7 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
   const raw: { task: ImpactUrgencyTask; el: ExElement; label?: ExElement }[] = [];
   const recolored: string[] = [];
   const renumbered: string[] = [];
+  const unknownColor: string[] = [];
   let ignoredShapes = 0;
   for (const shape of shapes) {
     const d = e39g(shape);
@@ -215,10 +228,19 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
     if (id && resized && (scores.impact !== tagged!.drawn.impact || scores.urgency !== tagged!.drawn.urgency))
       warnings.push(`"${words}" was resized and also moved. Resizing a dot together with its words shifts it, so check that the new scores are meant.`);
     if (tagged?.data && id) task.data = tagged.data;
+    if (showsGroups) {
+      // A dot still in the colour it was drawn keeps its group. Any other fill means the group with that colour, and grey means none.
+      const drawnGroup = groups.find((g) => g.id === tagged?.drawn?.group)?.id;
+      const untouched = tagged?.drawn && shape.backgroundColor === tagged.drawn.fill;
+      const filled = untouched ? drawnGroup : groupOfFill(shape.backgroundColor, groups);
+      if (filled === undefined && !untouched && (tagged || shape.backgroundColor !== "transparent")) unknownColor.push(words);
+      const group = filled === undefined ? drawnGroup : filled;
+      if (group) task.group = group;
+    }
     raw.push({ task, el: shape, label });
 
     if (tagged?.drawn && id) {
-      if (shape.backgroundColor !== tagged.drawn.fill) recolored.push(words);
+      if (!showsGroups && shape.backgroundColor !== tagged.drawn.fill) recolored.push(words);
       const number = ofKind("task-number");
       if (number && textOf(number) !== String(tagged.drawn.number)) renumbered.push(words);
     }
@@ -234,10 +256,13 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
       else delete r.task.data;
       // A box someone drew doesn't show its effort, so that comes from the board file too.
       if (e39g(r.el)?.kind !== "task" && before.effort) r.task.effort = before.effort;
+      // Nor does a see-through box show its group.
+      if (before.group && (!showsGroups || (e39g(r.el)?.kind !== "task" && groupOfFill(r.el.backgroundColor, groups) === undefined))) r.task.group = before.group;
     }
   }
   const quoted = (list: string[]) => list.map((t) => `"${t}"`).join(", ");
   if (recolored.length) warnings.push(`${quoted(recolored)} changed colour. Black and grey come from the stop line, so the colour wasn't stored.`);
+  if (unknownColor.length) warnings.push(`${quoted(unknownColor)} ${plural(unknownColor.length, "has a colour", "have colours")} that no group on this board uses, so the colour wasn't stored.`);
   if (renumbered.length) warnings.push(`The number on ${quoted(renumbered)} was changed. Numbers come from where the dots sit, so it wasn't stored. Drag a dot nearer the top right corner to put it earlier.`);
 
   // The stop line: how many of the list's rows sit above it.
@@ -290,6 +315,7 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
 
   const board: ImpactUrgencyBoard = { template: "impact-urgency", title, ...(font ? { font } : {}), tasks };
   if (Object.keys(axes).length) board.axes = axes;
+  if (groups.length) board.groups = groups;
   if (stop) board.stop = stop;
   if (notes.length) board.notes = notes;
   return { board, changes: previous ? diffImpactUrgency(previous, board) : null, warnings, meaning: meaningOf(previous, board) };
@@ -312,13 +338,14 @@ export function diffImpactUrgency(before: ImpactUrgencyBoard, after: ImpactUrgen
   for (const t of after.tasks) {
     const b = beforeTasks.get(t.id);
     if (!b) {
-      changes.push({ type: "task-added", task: t.id, text: t.text, ...scores(t) });
+      changes.push({ type: "task-added", task: t.id, text: t.text, ...(t.group ? { group: t.group } : {}), ...scores(t) });
       continue;
     }
     if (b.text !== t.text) changes.push({ type: "task-edited", task: t.id, from: b.text, to: t.text });
     if (b.impact !== t.impact || b.urgency !== t.urgency) changes.push({ type: "task-moved", task: t.id, text: t.text, from: scores(b), to: scores(t) });
     const [from, to] = [b.effort ?? DEFAULT_EFFORT, t.effort ?? DEFAULT_EFFORT];
     if (from !== to) changes.push({ type: "effort-changed", task: t.id, text: t.text, from, to });
+    if (b.group !== t.group) changes.push({ type: "group-changed", task: t.id, text: t.text, ...(b.group ? { from: b.group } : {}), ...(t.group ? { to: t.group } : {}) });
   }
   for (const t of before.tasks) if (!afterIds.has(t.id)) changes.push({ type: "task-removed", task: t.id, text: t.text });
 
@@ -373,6 +400,7 @@ const EFFORT_WORDS: Record<Effort, string> = { hour: "about an hour", day: "abou
 /** One plain-English line per change, naming tasks by their words. */
 export function describeChange(change: Change, board: ImpactUrgencyBoard, before?: ImpactUrgencyBoard): string {
   const taskText = (id: string) => board.tasks.find((t) => t.id === id)?.text ?? before?.tasks.find((t) => t.id === id)?.text ?? id;
+  const groupLabel = (id: string) => board.groups?.find((g) => g.id === id)?.label ?? before?.groups?.find((g) => g.id === id)?.label ?? id;
   const q = (s: string) => `"${s}"`;
   const count = (n: number) => `${n} ${plural(n, "task", "tasks")}`;
   switch (change.type) {
@@ -381,7 +409,7 @@ export function describeChange(change: Change, board: ImpactUrgencyBoard, before
     case "axis-reworded":
       return `Changed the words for ${change.end} ${change.axis} from ${q(change.from)} to ${q(change.to)}.`;
     case "task-added":
-      return `Added ${q(change.text)} in ${ZONES[zoneOf(change)]} (impact ${change.impact}, urgency ${change.urgency}).`;
+      return `Added ${q(change.text)} in ${ZONES[zoneOf(change)]} (impact ${change.impact}, urgency ${change.urgency}${change.group ? `, group ${q(groupLabel(change.group))}` : ""}).`;
     case "task-removed":
       return `Removed ${q(change.text)}.`;
     case "task-edited":
@@ -393,6 +421,10 @@ export function describeChange(change: Change, board: ImpactUrgencyBoard, before
     }
     case "effort-changed":
       return `Changed the effort of ${q(change.text)} to ${EFFORT_WORDS[change.to]} (it was ${EFFORT_WORDS[change.from]}).`;
+    case "group-changed":
+      return change.to
+        ? `Changed the group of ${q(change.text)} to ${q(groupLabel(change.to))} (it was ${change.from ? q(groupLabel(change.from)) : "in none"}).`
+        : `Took ${q(change.text)} out of the group ${q(groupLabel(change.from!))}.`;
     case "stop-moved":
       return `Moved the stop line: it now comes after ${count(change.to)} (it was ${change.from}).`;
     case "stop-reworded":

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
 import { describeBoard, draftImpactUrgency, elementIds, FILLS, LAYOUT, RADIUS } from "./draft.js";
-import { sampleBoard } from "./fixtures.js";
+import { groupedBoard, sampleBoard } from "./fixtures.js";
+import { GROUP_LOOKS, NO_GROUP_LOOK } from "./groups.js";
 import { readImpactUrgency } from "./read.js";
 import { parseImpactUrgencyBoard } from "./schema.js";
 
@@ -66,6 +67,36 @@ describe("draftImpactUrgency", () => {
     const drawing = draftImpactUrgency(board);
     expect(find(drawing, elementIds.task("sign")).backgroundColor).toBe(FILLS.above);
     expect(drawing.elements.some((e) => e.id === elementIds.stop)).toBe(false);
+  });
+});
+
+describe("with groups", () => {
+  const scene = draftImpactUrgency(groupedBoard());
+
+  test("dots and list rows take their group's colour on both sides of the stop line, and grey without a group", () => {
+    const fills = (id: string) => [elementIds.task(id), elementIds.listDot(id)].map((e) => find(scene, e).backgroundColor);
+    for (const id of ["permit", "sign"]) expect(fills(id), id).toEqual([GROUP_LOOKS.blue.fill, GROUP_LOOKS.blue.fill]);
+    for (const id of ["invoices", "menu"]) expect(fills(id), id).toEqual([GROUP_LOOKS.green.fill, GROUP_LOOKS.green.fill]);
+    expect(fills("hire")).toEqual([NO_GROUP_LOOK.fill, NO_GROUP_LOOK.fill]);
+    expect(find(scene, elementIds.taskText("sign")).strokeColor).toBe(find(scene, elementIds.taskText("permit")).strokeColor);
+    expect(find(scene, elementIds.groupLabel("shop"))).toMatchObject({ text: "Shop", strokeColor: GROUP_LOOKS.blue.ink, locked: true });
+  });
+
+  test("the board keeps the shape it has without groups", () => {
+    const shape = (s: ExScene) => s.elements.filter((e) => !/:(group-dot|group-label|list-dot|list-number):/.test(e.id)).map(({ id, x, y, width, height, text }) => ({ id, x, y, width, height, text }));
+    expect(shape(scene)).toEqual(shape(draftImpactUrgency(sampleBoard())));
+  });
+
+  test("group names too long for one row move the board down, not onto each other or the board", () => {
+    const groups = Array.from({ length: 6 }, (_, i) => ({ id: `g${i}`, label: `A group with quite a long name ${i}` }));
+    const board = { ...sampleBoard(), groups };
+    const drawing = draftImpactUrgency(board);
+    const dots = groups.map((g) => find(drawing, elementIds.groupDot(g.id)));
+    const top = find(drawing, elementIds.middle("urgency")).y;
+    expect(top).toBeGreaterThan(LAYOUT.y);
+    expect(new Set(dots.map((d) => `${d.x},${d.y}`)).size).toBe(6);
+    expect(Math.max(...dots.map((d) => d.y + d.height))).toBeLessThan(top - 16);
+    expect(readImpactUrgency(drawing, board)).toMatchObject({ board, changes: [], warnings: [] });
   });
 });
 
