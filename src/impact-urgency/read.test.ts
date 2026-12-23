@@ -181,6 +181,9 @@ describe("readImpactUrgency", () => {
     const r = lines(scene);
     expect(r.text).toEqual(['Added "Buy tape" in Drop (impact 24, urgency 25).']);
     expect(r.board.tasks.at(-1)!.effort).toBeUndefined();
+    // An effort written in the board file since then stays: the box can't say it.
+    r.board.tasks.at(-1)!.effort = "weeks";
+    expect(lines(scene, r.board)).toMatchObject({ changes: [], board: r.board });
   });
 
   test("deleting a dot removes its task", () => {

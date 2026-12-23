@@ -232,6 +232,8 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
     if (before) {
       if (before.data) r.task.data = before.data;
       else delete r.task.data;
+      // A box someone drew doesn't show its effort, so that comes from the board file too.
+      if (e39g(r.el)?.kind !== "task" && before.effort) r.task.effort = before.effort;
     }
   }
   const quoted = (list: string[]) => list.map((t) => `"${t}"`).join(", ");
