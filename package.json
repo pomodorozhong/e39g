@@ -1,6 +1,6 @@
 {
   "name": "e39g",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Excalidraw boards an agent drafts, you rearrange, and the agent reads back.",
   "license": "MIT",
   "type": "module",

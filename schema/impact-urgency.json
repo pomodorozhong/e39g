@@ -66,6 +66,43 @@
       },
       "additionalProperties": false
     },
+    "groups": {
+      "description": "Groups of tasks, such as projects, each with its own colour. With groups, dots are coloured; left out, they are black above the stop line and grey below it.",
+      "maxItems": 6,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The group's name, shown in the key under the title."
+          },
+          "color": {
+            "description": "The colour of the group's dots. Left out, the group gets the next colour no other group uses.",
+            "type": "string",
+            "enum": [
+              "blue",
+              "purple",
+              "orange",
+              "green",
+              "yellow",
+              "red"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
     "tasks": {
       "default": [],
       "description": "The tasks. Their order on the board comes from impact and urgency; file order only breaks ties.",
@@ -103,6 +140,11 @@
               "day",
               "weeks"
             ]
+          },
+          "group": {
+            "description": "The id of the group the task belongs to, shown by its dot's colour.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
           },
           "data": {
             "description": "Your own fields, such as an issue number. e39g keeps them on the task and never reads them.",

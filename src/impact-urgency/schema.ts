@@ -27,6 +27,10 @@ export const AXIS_WORDS = {
 } as const;
 export const DEFAULT_STOP_LABEL = "This week stops here";
 
+/** The colours a group can have, in the order groups without one get them. Red comes last, since the stop line is red. */
+export const GROUP_COLORS = ["blue", "purple", "orange", "green", "yellow", "red"] as const;
+export type GroupColor = (typeof GROUP_COLORS)[number];
+
 const score = () => z.number().min(0).max(100);
 
 const task = z
@@ -39,10 +43,19 @@ const task = z
       .enum(EFFORTS)
       .optional()
       .describe('Roughly how long it takes, drawn as the size of its dot: "hour", "day" (the default) or "weeks".'),
+    group: id.optional().describe("The id of the group the task belongs to, shown by its dot's colour."),
     data: z
       .record(z.string(), z.unknown())
       .optional()
       .describe("Your own fields, such as an issue number. e39g keeps them on the task and never reads them."),
+  })
+  .strict();
+
+const group = z
+  .object({
+    id,
+    label: words().describe("The group's name, shown in the key under the title."),
+    color: z.enum(GROUP_COLORS).optional().describe("The colour of the group's dots. Left out, the group gets the next colour no other group uses."),
   })
   .strict();
 
@@ -75,6 +88,11 @@ export const impactUrgencyBoardSchema = z
       .strict()
       .optional()
       .describe("Plain words for the ends of the axes, such as what high impact means on this board."),
+    groups: z
+      .array(group)
+      .max(GROUP_COLORS.length)
+      .optional()
+      .describe("Groups of tasks, such as projects, each with its own colour. With groups, dots are coloured; left out, they are black above the stop line and grey below it."),
     tasks: z.array(task).default([]).describe("The tasks. Their order on the board comes from impact and urgency; file order only breaks ties."),
     stop: z
       .object({
@@ -89,8 +107,17 @@ export const impactUrgencyBoardSchema = z
   .strict()
   .superRefine((board, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+    const groupIds = new Set<string>();
+    const colors = new Set<string>();
+    board.groups?.forEach((g, i) => {
+      if (groupIds.has(g.id)) issue(["groups", i, "id"], `duplicate group id "${g.id}"`);
+      groupIds.add(g.id);
+      if (g.color && colors.has(g.color)) issue(["groups", i, "color"], `another group is already ${g.color}`);
+      if (g.color) colors.add(g.color);
+    });
     const taskIds = new Set<string>();
     board.tasks.forEach((t, i) => {
+      if (t.group !== undefined && !groupIds.has(t.group)) issue(["tasks", i, "group"], `no group has the id "${t.group}"`);
       if (taskIds.has(t.id)) issue(["tasks", i, "id"], `duplicate task id "${t.id}"`);
       taskIds.add(t.id);
     });
@@ -101,6 +128,7 @@ export const impactUrgencyBoardSchema = z
 
 export type ImpactUrgencyBoard = z.output<typeof impactUrgencyBoardSchema>;
 export type ImpactUrgencyTask = ImpactUrgencyBoard["tasks"][number];
+export type ImpactUrgencyGroup = NonNullable<ImpactUrgencyBoard["groups"]>[number];
 export type ImpactUrgencyNote = NonNullable<ImpactUrgencyBoard["notes"]>[number];
 
 /** Parse and check an impact and urgency board file's JSON value, with readable errors. */

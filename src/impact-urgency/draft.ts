@@ -13,8 +13,9 @@ import {
   type ExScene,
   type FontName,
 } from "../excalidraw/elements.js";
+import { GROUP_LOOKS, groupColors, hasGroups, NO_GROUP_LOOK } from "./groups.js";
 import { inOrder, ZONES, zoneOf, type Zone } from "./order.js";
-import { AXIS_WORDS, DEFAULT_EFFORT, DEFAULT_STOP_LABEL, EFFORTS, type Effort, type ImpactUrgencyBoard, type ImpactUrgencyTask } from "./schema.js";
+import { AXIS_WORDS, DEFAULT_EFFORT, DEFAULT_STOP_LABEL, EFFORTS, type Effort, type GroupColor, type ImpactUrgencyBoard, type ImpactUrgencyTask } from "./schema.js";
 
 export const LAYOUT = {
   /** Where the board's top left corner sits, and its size: 0 to 100 of urgency across, of impact upwards. */
@@ -34,6 +35,11 @@ export const LAYOUT = {
   /** How close (in canvas units) a free text must be to a task to count as its note. */
   noteDistance: 120,
 } as const;
+
+/** The key to the groups: rows between the title and the board. Each row after the first moves the board down. */
+const GROUP_KEY = { y: 50, rowHeight: 26, radius: 9, gap: 24 } as const;
+/** Half the width of the circle behind a number in the list, on a board with groups. */
+const LIST_DOT_RADIUS = 16;
 
 /** Half a dot's width, for each effort. */
 export const RADIUS: Record<Effort, number> = { hour: 15, day: 22, weeks: 33 };
@@ -56,12 +62,15 @@ export const elementIds = {
   axis: (axis: Axis) => `e39g:axis:${axis}`,
   axisName: (axis: Axis) => `e39g:axis-name:${axis}`,
   axisEnd: (axis: Axis, end: End) => `e39g:axis-end:${axis}:${end}`,
+  groupDot: (id: string) => `e39g:group-dot:${id}`,
+  groupLabel: (id: string) => `e39g:group-label:${id}`,
   legend: (part: string) => `e39g:legend:${part}`,
   task: (id: string) => `e39g:task:${id}`,
   taskNumber: (id: string) => `e39g:task-number:${id}`,
   taskText: (id: string) => `e39g:task-text:${id}`,
   taskGroup: (id: string) => `e39g:task-group:${id}`,
   listTitle: "e39g:list-title",
+  listDot: (id: string) => `e39g:list-dot:${id}`,
   listNumber: (id: string) => `e39g:list-number:${id}`,
   listText: (id: string) => `e39g:list-text:${id}`,
   stop: "e39g:stop",
@@ -82,12 +91,14 @@ export interface DrawnTask {
   urgency: number;
   number: number;
   fill: string;
+  group?: string;
 }
 
 /** Data e39g keeps on each element it draws, under customData.e39g. */
 export type ImpactUrgencyE39gData =
   | { kind: "title"; template: "impact-urgency"; font?: FontName }
   | { kind: "zone" | "axis" | "legend" | "list" }
+  | { kind: "group"; id: string; label: string; color: GroupColor }
   | { kind: "middle"; axis: Axis }
   | { kind: "axis-end"; axis: Axis; end: End }
   | { kind: "task"; id: string; data?: Record<string, unknown>; drawn: DrawnTask }
@@ -145,10 +156,32 @@ function placeDots(ordered: ImpactUrgencyTask[]): Map<string, { x: number; y: nu
 
 /** Turn an impact and urgency board file into an Excalidraw drawing. */
 export function draftImpactUrgency(board: ImpactUrgencyBoard): ExScene {
-  const L = LAYOUT;
   const font = board.font ?? DEFAULT_FONT;
   const elements: ExElement[] = [];
   const widthOf = (t: string, size: number) => estimateTextWidth(t, size, font);
+
+  // With groups, dots take their group's colour on both sides of the stop line. The shape of the board stays the same.
+  const grouped = hasGroups(board);
+  const colors = groupColors(board.groups ?? []);
+  const lookOf = (t: ImpactUrgencyTask, isAbove: boolean) => {
+    if (grouped) return { ...(t.group ? GROUP_LOOKS[colors.get(t.group)!] : NO_GROUP_LOOK), words: INK };
+    return isAbove ? { fill: FILLS.above, ink: "#ffffff", words: INK } : { fill: FILLS.below, ink: INK, words: GREY };
+  };
+  // Rows of the key end before the largest dot of the key to the sizes, which hangs down beside them.
+  const keyWidth = LAYOUT.width - 2 * RADIUS.weeks - widthOf(EFFORT_WORDS.weeks, SMALL_FONT_SIZE) - 50;
+  let keyX = 0;
+  let keyRow = 0;
+  const key = (board.groups ?? []).map((group) => {
+    const width = 2 * GROUP_KEY.radius + 6 + widthOf(group.label, SMALL_FONT_SIZE);
+    if (keyX && keyX + width > keyWidth) {
+      keyX = 0;
+      keyRow++;
+    }
+    const spot = { group, x: LAYOUT.x + keyX, y: GROUP_KEY.y + keyRow * GROUP_KEY.rowHeight };
+    keyX += width + GROUP_KEY.gap;
+    return spot;
+  });
+  const L = { ...LAYOUT, y: LAYOUT.y + keyRow * GROUP_KEY.rowHeight };
   const right = L.x + L.width;
   const bottom = L.y + L.height;
   const midX = L.x + L.width / 2;
@@ -169,6 +202,16 @@ export function draftImpactUrgency(board: ImpactUrgencyBoard): ExScene {
     elements.push({ ...rectangle(elementIds.legend(`${e}-dot`), lx, 24 - r, 2 * r, 2 * r, { fill: PALE, stroke: "transparent", locked: true, customData: legend.customData }), type: "ellipse" });
     elements.push(text(elementIds.legend(e), lx + 2 * r + 8, 14, EFFORT_WORDS[e], legend));
     lx += 2 * r + 8 + w + 16;
+  }
+
+  for (const { group, x, y } of key) {
+    const color = colors.get(group.id)!;
+    const { fill, ink } = GROUP_LOOKS[color];
+    const r = GROUP_KEY.radius;
+    elements.push(
+      { ...rectangle(elementIds.groupDot(group.id), x, y + 10 - r, 2 * r, 2 * r, { fill, stroke: "transparent", locked: true, customData: tag({ kind: "group", id: group.id, label: group.label, color }) }), type: "ellipse" },
+      text(elementIds.groupLabel(group.id), x + 2 * r + 6, y, group.label, { ...legend, color: ink }),
+    );
   }
 
   // Zone words, large and pale, in the corners away from the first tasks.
@@ -223,13 +266,12 @@ export function draftImpactUrgency(board: ImpactUrgencyBoard): ExScene {
     const cx = L.x + spot.x;
     const cy = L.y + spot.y;
     const isAbove = i < above;
-    const color = isAbove ? INK : GREY;
-    const fill = isAbove ? FILLS.above : FILLS.below;
+    const { fill, ink, words: color } = lookOf(t, isAbove);
     const groupIds = [elementIds.taskGroup(t.id)];
-    const drawn: DrawnTask = { x: spot.x, y: spot.y, radius: spot.r, impact: t.impact, urgency: t.urgency, number: i + 1, fill };
+    const drawn: DrawnTask = { x: spot.x, y: spot.y, radius: spot.r, impact: t.impact, urgency: t.urgency, number: i + 1, fill, ...(t.group ? { group: t.group } : {}) };
     const group: ExElement[] = [
       { ...rectangle(elementIds.task(t.id), dot.x, dot.y, dot.width, dot.height, { fill, stroke: "transparent", customData: tag({ kind: "task", id: t.id, ...(t.data ? { data: t.data } : {}), drawn }) }), type: "ellipse" },
-      text(elementIds.taskNumber(t.id), dot.x, cy - 10, `${i + 1}`, { fontSize: SMALL_FONT_SIZE, font, width: dot.width, align: "center", color: isAbove ? "#ffffff" : INK, customData: tag({ kind: "task-number", task: t.id }) }),
+      text(elementIds.taskNumber(t.id), dot.x, cy - 10, `${i + 1}`, { fontSize: SMALL_FONT_SIZE, font, width: dot.width, align: "center", color: ink, customData: tag({ kind: "task-number", task: t.id }) }),
     ];
 
     const parts = [
@@ -285,10 +327,19 @@ export function draftImpactUrgency(board: ImpactUrgencyBoard): ExScene {
   };
   ordered.forEach((t, i) => {
     if (board.stop && i === above) stopLine();
-    const color = i < above ? INK : GREY;
+    const { fill, ink, words: color } = lookOf(t, i < above);
     const wrapped = wrapText(t.text, L.listWidth - L.listNumberWidth, FONT_SIZE, font);
+    if (grouped) {
+      // The number sits in a small copy of its dot.
+      const r = LIST_DOT_RADIUS;
+      const middle = y + textHeight("1", FONT_SIZE) / 2;
+      const number = { ...list, fontSize: SMALL_FONT_SIZE, width: 2 * r, align: "center" as const, color: ink, customData: tag({ kind: "list-number" }) };
+      elements.push(
+        { ...rectangle(elementIds.listDot(t.id), listX - 5, middle - r, 2 * r, 2 * r, { fill, stroke: "transparent", locked: true, customData: tag({ kind: "list" }) }), type: "ellipse" },
+        text(elementIds.listNumber(t.id), listX - 5, middle - textHeight("1", SMALL_FONT_SIZE) / 2, `${i + 1}`, number),
+      );
+    } else elements.push(text(elementIds.listNumber(t.id), listX, y, `${i + 1}`, { ...list, color, customData: tag({ kind: "list-number" }) }));
     elements.push(
-      text(elementIds.listNumber(t.id), listX, y, `${i + 1}`, { ...list, color, customData: tag({ kind: "list-number" }) }),
       text(elementIds.listText(t.id), listX + L.listNumberWidth, y, wrapped, { ...list, color, originalText: t.text, customData: tag({ kind: "list" }) }),
     );
     y += textHeight(wrapped, FONT_SIZE) + L.rowGap;

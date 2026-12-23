@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { rectangle, text, type ExElement, type ExScene } from "../excalidraw/elements.js";
 import { draftImpactUrgency, elementIds, LAYOUT, RADIUS, spotOf } from "./draft.js";
-import { sampleBoard } from "./fixtures.js";
+import { groupedBoard, sampleBoard } from "./fixtures.js";
 import { describeChange, readImpactUrgency } from "./read.js";
 import { parseImpactUrgencyBoard, type ImpactUrgencyBoard } from "./schema.js";
 
@@ -227,6 +227,102 @@ describe("readImpactUrgency", () => {
     // Axis words that are e39g's defaults are left out when no board file wrote them down.
     const { axes, ...rest } = sampleBoard();
     expect(byId(r.board)).toEqual(byId({ ...rest, axes: { impact: { high: axes!.impact!.high }, urgency: axes!.urgency } }));
+  });
+});
+
+describe("with groups", () => {
+  const board = groupedBoard();
+  const fill = (scene: ExScene, id: string, color: string) => (find(scene, elementIds.task(id)).backgroundColor = color);
+
+  test("reads an untouched drawing back as no changes, with or without its board file", () => {
+    expect(lines(draft(board), board)).toMatchObject({ changes: [], warnings: [], board });
+    const alone = readImpactUrgency(draft(board)).board;
+    expect(alone.groups).toEqual([{ id: "shop", label: "Shop", color: "blue" }, { id: "sales", label: "Sales", color: "green" }]);
+    expect(Object.fromEntries(alone.tasks.map((t) => [t.id, t.group]))).toEqual(Object.fromEntries(board.tasks.map((t) => [t.id, t.group])));
+  });
+
+  test("filling a dot with any shade of a group's colour changes its group, and grey takes it out", () => {
+    const scene = draft(board);
+    fill(scene, "permit", "#2f9e44");
+    fill(scene, "hire", "#a5d8ff");
+    fill(scene, "menu", "#ced4da");
+    const r = lines(scene, board);
+    expect(r.text).toEqual([
+      'Changed the group of "Renew the food permit" to "Sales" (it was "Shop").',
+      'Changed the group of "Hire a second baker" to "Shop" (it was in none).',
+      'Took "Plan the spring menu" out of the group "Sales".',
+    ]);
+    expect(r.warnings).toEqual([]);
+    // Read again without drawing again: nothing new.
+    expect(lines(scene, r.board).changes).toEqual([]);
+  });
+
+  test("a colour no group has, or no fill, keeps the group, with a warning", () => {
+    const scene = draft(board);
+    fill(scene, "permit", "#ffc9c9");
+    fill(scene, "menu", "transparent");
+    const r = lines(scene, board);
+    expect(r.changes).toEqual([]);
+    expect(r.warnings).toEqual([`"Renew the food permit", "Plan the spring menu" have colours that no group on this board uses, so the colour wasn't stored.`]);
+  });
+
+  test("a copied dot keeps its group, a filled box joins one, and a see-through box is in none until the board file says", () => {
+    const scene = draft(board);
+    scene.elements.push(...groupOf(scene, "sign").map((e) => ({ ...e, id: `${e.id}-copy`, x: e.x + 200, groupIds: ["copy"] })));
+    const box = (id: string, x: number, words: string, backgroundColor: string) => [
+      { ...rectangle(id, x, LAYOUT.y + 620, 120, 60), backgroundColor, boundElements: [{ type: "text" as const, id: `${id}-t` }] },
+      { ...text(`${id}-t`, x, LAYOUT.y + 620, words, { fontSize: 16 }), containerId: id },
+    ];
+    scene.elements.push(...box("green", 300, "Green box", "#b2f2bb"), ...box("clear", 800, "Clear box", "transparent"));
+    const r = lines(scene, board);
+    const group = (b: ImpactUrgencyBoard, words: string) => b.tasks.filter((t) => t.text === words).map((t) => t.group);
+    expect(group(r.board, "Repaint the back sign")).toEqual(["shop", "shop"]);
+    expect(group(r.board, "Green box")).toEqual(["sales"]);
+    expect(group(r.board, "Clear box")).toEqual([undefined]);
+    expect(r.warnings).toEqual([]);
+    expect(r.text.find((t) => t.includes("Green box"))).toContain('group "Sales"');
+    const known = { ...r.board, tasks: r.board.tasks.map((t) => (t.text === "Clear box" ? { ...t, group: "shop" } : t)) };
+    expect(lines(scene, known).changes).toEqual([]);
+  });
+
+  test("a fill means what the drawing's key says, even when the board file's colours changed since", () => {
+    const scene = draft(board);
+    fill(scene, "menu", "#a5d8ff");
+    // The new first group now takes blue, which the drawing's key still shows as Shop.
+    const changed = { ...board, groups: [{ id: "new", label: "New" }, ...board.groups!] };
+    const r = lines(scene, changed);
+    expect(r.text).toEqual(['Changed the group of "Plan the spring menu" to "Shop" (it was "Sales").']);
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("a group whose id changed in the board file keeps its tasks", () => {
+    const renamed = {
+      ...board,
+      groups: board.groups!.map((g) => (g.id === "shop" ? { ...g, id: "store" } : g)),
+      tasks: board.tasks.map((t) => (t.group === "shop" ? { ...t, group: "store" } : t)),
+    };
+    expect(lines(draft(board), renamed)).toMatchObject({ changes: [], warnings: [], board: renamed });
+  });
+
+  test.each(["#ffc9c9", "transparent"])("after a read changed a dot's group, filling it with %s keeps the new group", (color) => {
+    const scene = draft(board);
+    fill(scene, "permit", "#2f9e44");
+    const { board: read } = lines(scene, board);
+    fill(scene, "permit", color);
+    const r = lines(scene, read);
+    expect(r.changes).toEqual([]);
+    expect(r.board.tasks[0].group).toBe("sales");
+    expect(r.warnings).toHaveLength(1);
+  });
+
+  test("a coloured dot pasted into a drawing without groups doesn't clear the other tasks' groups", () => {
+    const scene = draft();
+    scene.elements.push(...groupOf(draft(board), "sign").map((e) => ({ ...e, id: `${e.id}-pasted`, x: e.x + 200, groupIds: ["pasted"] })));
+    expect(lines(scene, board).changes!.map((c) => c.type)).toEqual(["task-added"]);
+  });
+
+  test("a drawing made before the board file got groups leaves them alone", () => {
+    expect(lines(draft(), board)).toMatchObject({ changes: [], warnings: [], board });
   });
 });
 
