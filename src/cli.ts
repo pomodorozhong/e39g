@@ -137,8 +137,9 @@ async function cmdRead(args: string[]) {
   const [file] = positionals;
   if (!file) throw new UsageError("Name the drawing: e39g read <drawing.excalidraw>");
   const scene = await readJson(file);
-  if (templateOf(scene) === "dependencies") return readDependenciesDrawing(file, scene, values);
-  if (templateOf(scene) === "impact-urgency") return readImpactUrgencyDrawing(file, scene, values);
+  const template = templateOf(scene);
+  if (template === "dependencies") return readDependenciesDrawing(file, scene, values);
+  if (template === "impact-urgency") return readImpactUrgencyDrawing(file, scene, values);
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = await loadPrevious(boardFile, file, "kanban");
   const result = readKanban(scene, previous);
@@ -209,10 +210,19 @@ function printReport(boardFile: string, written: boolean, changes: string[] | un
   console.log(lines.join("\n"));
 }
 
-/** The template a drawing was drafted from, from its title element's tag. */
+/**
+ * The template a drawing was drafted from: what its title's tag says, or, when the title was deleted,
+ * the background only one template draws. Its tasks don't count: they can be pasted in from another board.
+ */
 function templateOf(scene: unknown): string | undefined {
-  const elements = (scene as { elements?: { customData?: { e39g?: { kind?: string; template?: string } } }[] } | null)?.elements ?? [];
-  return elements.find((e) => e?.customData?.e39g?.kind === "title")?.customData?.e39g?.template;
+  const elements = (scene as { elements?: { customData?: { e39g?: { kind?: string; template?: string; wait?: number } } }[] } | null)?.elements ?? [];
+  const tags = elements.flatMap((e) => e?.customData?.e39g ?? []);
+  const title = tags.find((t) => t.kind === "title");
+  if (title) return title.template;
+  if (tags.some((t) => t.kind === "middle" || t.kind === "axis" || t.kind === "zone")) return "impact-urgency";
+  // Kanban's columns are tagged too, but only a dependencies board's say how long their tasks wait.
+  if (tags.some((t) => t.kind === "column" && t.wait !== undefined)) return "dependencies";
+  return undefined;
 }
 
 function openBrowser(url: string) {

@@ -183,6 +183,35 @@ test("new, draft and read make the whole loop for an impact and urgency board", 
   expect(err.join("\n")).toContain("is a kanban board, but");
 });
 
+test.each(["kanban", "dependencies", "impact-urgency"])("read still knows a %s drawing when its title was deleted", async (template) => {
+  const board = join(dir, "plan.json");
+  const drawing = join(dir, "plan.excalidraw");
+  await main(["new", template, board, "--title", "Test plan"]);
+  await main(["draft", board]);
+  const scene = JSON.parse(await readFile(drawing, "utf8"));
+  scene.elements = scene.elements.filter((e: any) => e.id !== "e39g:title");
+  await writeFile(drawing, JSON.stringify(scene));
+
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain("No changes.");
+  expect(JSON.parse(await readFile(board, "utf8")).title).toBe("Test plan");
+
+  // With no board file to compare with, too.
+  const fresh = join(dir, "fresh.json");
+  expect(await main(["read", drawing, "--board", fresh])).toBe(0);
+  expect(JSON.parse(await readFile(fresh, "utf8")).template).toBe(template);
+
+  // And another template's board file is still refused, and left alone.
+  const other = join(dir, "other.json");
+  const otherTemplate = template === "kanban" ? "dependencies" : "kanban";
+  await main(["new", otherTemplate, other]);
+  const before = await readFile(other, "utf8");
+  expect(await main(["read", drawing, "--board", other])).toBe(2);
+  expect(err.join("\n")).toContain(`is a ${otherTemplate} board, but ${drawing} is a ${template} drawing.`);
+  expect(await readFile(other, "utf8")).toBe(before);
+});
+
 test("schema prints each template's schema", async () => {
   out = [];
   expect(await main(["schema", "dependencies"])).toBe(0);
