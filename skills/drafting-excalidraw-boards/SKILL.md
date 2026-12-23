@@ -12,7 +12,7 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-Node.js 22 or later, and the e39g CLI: this skill needs e39g 0.3.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
+Node.js 22 or later, and the e39g CLI: this skill needs e39g 0.4.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
 1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
    - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
@@ -116,7 +116,7 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 ## 2. Draft the drawing and hand it over
 
 1. Run `e39g draft <name>.json`. It writes `<name>.excalidraw` next to it, and refuses to draw over an existing drawing because the user may have edited it. If one exists, run step 3 on it first. Use `--force` only when the user says to throw their edits away.
-2. Check the drawing before handing it over: run `e39g render <name>.excalidraw` and look at the PNG it writes. It is drawn by Excalidraw itself, so it shows what the user will see: clipped words, arrows through cards, a board too wide to read. Fix the board file and draft again if something's wrong. Don't judge a drawing from its JSON or from a picture you made another way. If `render` says it found no browser, say so and skip this check.
+2. Check the drawing before handing it over. Run `e39g check <name>.excalidraw`, which lists problems such as words that don't fit or an arrow through a card, then run `e39g render <name>.excalidraw` and look at the PNG it writes. It is drawn by Excalidraw itself, so it shows what the user will see, including what the check can't judge, such as a board too wide to read. Fix problems in the board file, such as by shortening words or reordering cards, and draft again. The check's messages suggest edits to the drawing; don't make those, since the next draft would lose them. If a problem can't be fixed from the board file, tell the user about it. Don't judge a drawing from its JSON or from a picture you made another way. If they say they found no browser, say so and skip this check.
 3. Ask the user to run `e39g open <name>.excalidraw`, written the way you run e39g: if that's `node <checkout>/dist/bin.js`, give them `node <checkout>/dist/bin.js open <name>.excalidraw` with the real path, since `e39g` may not be on their PATH. Or run it yourself in the background if they ask. It opens a local editor that saves to the file as they go. They can also open the file in excalidraw.com or another Excalidraw editor and save it back to the same path.
 4. Tell them, in a line or two, what the drawing understands. For kanban:
    - Drag cards between columns and lanes, and up or down to reorder them.

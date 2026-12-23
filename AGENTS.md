@@ -11,6 +11,7 @@ A CLI that drafts Excalidraw boards from a JSON board file, serves a local edito
 - `src/excalidraw/elements.ts`: builders for the Excalidraw elements e39g writes.
 - `src/excalidraw/cli.ts`: runs the `excalidraw` command of `@excalidraw/cli`, which has no API to import.
 - `src/editor/`: `server.ts` (the local editor's server) and `app/` (its page, built with Vite).
+- `src/check/`: `e39g check`, which runs `@excalidraw/cli` and leaves out what isn't a problem on an e39g board.
 - `src/render/`: `e39g render`, which runs `@excalidraw/cli`. Its tests draw in a real browser; without one they are skipped, except in CI.
 - `schema/kanban.json`, `schema/dependencies.json` and `schema/impact-urgency.json`: generated from each template's `schema.ts` by `npm run schema`. Never edit them by hand.
 - `skills/drafting-excalidraw-boards/`: the Agent Skill that uses the CLI.

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { checkDrawing } from "./check/check.js";
 import { startEditor } from "./editor/server.js";
 import { formatDependenciesBoard, starterDependenciesBoard } from "./dependencies/board-file.js";
 import { describeBoard, draftDependencies } from "./dependencies/draft.js";
@@ -31,6 +32,8 @@ Usage:
       Edit the drawing in a local editor that saves back to the file.
   e39g render <drawing.excalidraw> [-o <picture>] [--svg] [--scale <n>] [--dark] [--chrome <path>]
       Draw a PNG (or SVG) of the drawing with Excalidraw's own CLI, in an installed browser.
+  e39g check <drawing.excalidraw> [--json] [--chrome <path>]
+      List layout problems, such as words that don't fit or arrows through cards. Exits with 1 if any is an error.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
   e39g schema [kanban|dependencies|impact-urgency]
@@ -292,6 +295,25 @@ async function cmdRender(args: string[]) {
   console.log(`Wrote ${out}.`);
 }
 
+/** List the drawing's layout problems. Resolves with the exit code: 1 when any of them is an error. */
+async function cmdCheck(args: string[]): Promise<number> {
+  const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, chrome: { type: "string" } } });
+  const [file] = positionals;
+  if (!file) throw new UsageError("Name the drawing: e39g check <drawing.excalidraw>");
+  const scene = await readJson(file);
+  let issues: Awaited<ReturnType<typeof checkDrawing>>;
+  try {
+    issues = await checkDrawing({ file, scene, chrome: values.chrome });
+  } catch (err) {
+    if (err instanceof ExcalidrawCliError) throw new UsageError(err.message);
+    throw err;
+  }
+  if (values.json) console.log(JSON.stringify({ issues }, null, 2));
+  else if (issues.length === 0) console.log("No layout problems.");
+  else console.log(["Layout problems:", ...issues.map((i) => `- ${i.severity === "error" ? "Error" : "Warning"}: ${i.message}`)].join("\n"));
+  return issues.some((i) => i.severity === "error") ? 1 : 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   try {
@@ -311,6 +333,8 @@ export async function main(argv: string[]): Promise<number> {
       case "render":
         await cmdRender(rest);
         break;
+      case "check":
+        return await cmdCheck(rest);
       case "schema": {
         const [template = "kanban"] = rest;
         if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Unknown template "${template}". Pick one of ${TEMPLATES.join(", ")}.`);
