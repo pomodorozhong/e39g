@@ -139,8 +139,10 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
     return d?.kind === "group" && e.id === elementIds.groupDot(d.id) ? [{ id: d.id, label: d.label, color: d.color }] : [];
   });
   const groups = (previous ? previous.groups : drawnGroups) ?? [];
-  // A drawing made before the board file got its groups shows none, so its colours can't change them.
-  const showsGroups = groups.length > 0 && elements.some((e) => e39g(e)?.kind === "group" || Boolean((e39g(e) as { drawn?: { group?: string } } | undefined)?.drawn?.group));
+  // A fill means what the key in the drawing says, even when the board file's groups have changed since. A
+  // drawing made before the board file got its groups has no key, so its colours can't change them.
+  const showsGroups = groups.length > 0 && drawnGroups.length > 0;
+  const keyGroups = drawnGroups.filter((d) => groups.some((g) => g.id === d.id));
 
   // Tasks: e39g's dots and copies of them, plus shapes with words typed in them.
   const boundTextOf = (shape: ExElement) => elements.find((t) => t.type === "text" && t.containerId === shape.id);
@@ -228,15 +230,6 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
     if (id && resized && (scores.impact !== tagged!.drawn.impact || scores.urgency !== tagged!.drawn.urgency))
       warnings.push(`"${words}" was resized and also moved. Resizing a dot together with its words shifts it, so check that the new scores are meant.`);
     if (tagged?.data && id) task.data = tagged.data;
-    if (showsGroups) {
-      // A dot still in the colour it was drawn keeps its group. Any other fill means the group with that colour, and grey means none.
-      const drawnGroup = groups.find((g) => g.id === tagged?.drawn?.group)?.id;
-      const untouched = tagged?.drawn && shape.backgroundColor === tagged.drawn.fill;
-      const filled = untouched ? drawnGroup : groupOfFill(shape.backgroundColor, groups);
-      if (filled === undefined && !untouched && (tagged || shape.backgroundColor !== "transparent")) unknownColor.push(words);
-      const group = filled === undefined ? drawnGroup : filled;
-      if (group) task.group = group;
-    }
     raw.push({ task, el: shape, label });
 
     if (tagged?.drawn && id) {
@@ -245,19 +238,34 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
       if (number && textOf(number) !== String(tagged.drawn.number)) renumbered.push(words);
     }
   }
+  /** The group a dot's or box's fill puts its task in. */
+  const groupOf = (el: ExElement, words: string, before?: ImpactUrgencyTask): string | undefined => {
+    if (!showsGroups) return before?.group;
+    const d = e39g(el);
+    const drawn = d?.kind === "task" ? d.drawn : undefined;
+    const known = groups.find((g) => g.id === drawn?.group)?.id;
+    const stored = before ? before.group : known;
+    // A dot still in the colour it was drawn keeps its group, unless the board file no longer has a group with that id.
+    if (drawn && el.backgroundColor === drawn.fill) return drawn.group ? (known ?? stored) : undefined;
+    const filled = groupOfFill(el.backgroundColor, keyGroups);
+    if (filled !== undefined) return filled ?? undefined;
+    // A see-through box is how Excalidraw draws one, so it says nothing about the group.
+    if (drawn || el.backgroundColor !== "transparent") unknownColor.push(words);
+    return stored;
+  };
   const taskOf = new Map<ExElement, string>();
   for (const r of raw) {
     if (!r.task.id) r.task.id = addedId(r.task.text, "task", r.el.id, prevTasks.keys(), taskIds);
     taskOf.set(r.el, r.task.id);
-    // A task's data is the agent's, so the board file's wins over the drawing's.
     const before = prevTasks.get(r.task.id);
+    const group = groupOf(r.el, r.task.text, before);
+    if (group) r.task.group = group;
+    // A task's data is the agent's, so the board file's wins over the drawing's.
     if (before) {
       if (before.data) r.task.data = before.data;
       else delete r.task.data;
       // A box someone drew doesn't show its effort, so that comes from the board file too.
       if (e39g(r.el)?.kind !== "task" && before.effort) r.task.effort = before.effort;
-      // Nor does a see-through box show its group.
-      if (before.group && (!showsGroups || (e39g(r.el)?.kind !== "task" && groupOfFill(r.el.backgroundColor, groups) === undefined))) r.task.group = before.group;
     }
   }
   const quoted = (list: string[]) => list.map((t) => `"${t}"`).join(", ");

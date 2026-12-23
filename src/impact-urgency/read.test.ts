@@ -285,6 +285,42 @@ describe("with groups", () => {
     expect(lines(scene, known).changes).toEqual([]);
   });
 
+  test("a fill means what the drawing's key says, even when the board file's colours changed since", () => {
+    const scene = draft(board);
+    fill(scene, "menu", "#a5d8ff");
+    // The new first group now takes blue, which the drawing's key still shows as Shop.
+    const changed = { ...board, groups: [{ id: "new", label: "New" }, ...board.groups!] };
+    const r = lines(scene, changed);
+    expect(r.text).toEqual(['Changed the group of "Plan the spring menu" to "Shop" (it was "Sales").']);
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("a group whose id changed in the board file keeps its tasks", () => {
+    const renamed = {
+      ...board,
+      groups: board.groups!.map((g) => (g.id === "shop" ? { ...g, id: "store" } : g)),
+      tasks: board.tasks.map((t) => (t.group === "shop" ? { ...t, group: "store" } : t)),
+    };
+    expect(lines(draft(board), renamed)).toMatchObject({ changes: [], warnings: [], board: renamed });
+  });
+
+  test.each(["#ffc9c9", "transparent"])("after a read changed a dot's group, filling it with %s keeps the new group", (color) => {
+    const scene = draft(board);
+    fill(scene, "permit", "#2f9e44");
+    const { board: read } = lines(scene, board);
+    fill(scene, "permit", color);
+    const r = lines(scene, read);
+    expect(r.changes).toEqual([]);
+    expect(r.board.tasks[0].group).toBe("sales");
+    expect(r.warnings).toHaveLength(1);
+  });
+
+  test("a coloured dot pasted into a drawing without groups doesn't clear the other tasks' groups", () => {
+    const scene = draft();
+    scene.elements.push(...groupOf(draft(board), "sign").map((e) => ({ ...e, id: `${e.id}-pasted`, x: e.x + 200, groupIds: ["pasted"] })));
+    expect(lines(scene, board).changes!.map((c) => c.type)).toEqual(["task-added"]);
+  });
+
   test("a drawing made before the board file got groups leaves them alone", () => {
     expect(lines(draft(), board)).toMatchObject({ changes: [], warnings: [], board });
   });
