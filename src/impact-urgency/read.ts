@@ -53,7 +53,17 @@ function e39g(el: ExElement): ImpactUrgencyE39gData | undefined {
 const center = (el: ExElement) => ({ x: el.x + el.width / 2, y: el.y + el.height / 2 });
 const textOf = (el: ExElement) => (el.originalText ?? el.text ?? "").trim();
 const groupsOf = (el: ExElement) => (Array.isArray(el.groupIds) ? (el.groupIds as string[]) : []);
-const sameGroup = (a: ExElement, b: ExElement) => groupsOf(a).some((g) => groupsOf(b).includes(g));
+/**
+ * How closely two elements are grouped: 0 when they share the innermost group of both, more for groups
+ * put around those, Infinity when they share none. Excalidraw lists an element's groups innermost first.
+ */
+const groupDistance = (a: ExElement, b: ExElement) =>
+  Math.min(...groupsOf(a).map((g, i) => (groupsOf(b).includes(g) ? i + groupsOf(b).indexOf(g) : Infinity)));
+/** The items of a list that score lowest, leaving out any that score Infinity. */
+const closest = <T>(list: T[], score: (item: T) => number): T[] => {
+  const least = Math.min(...list.map(score));
+  return least === Infinity ? [] : list.filter((item) => score(item) === least);
+};
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** Gap between two boxes, 0 if they overlap. */
@@ -164,10 +174,18 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
       id = tagged.id;
       taskIds.add(id);
     }
-    const ofKind = (kind: "task-text" | "task-number") =>
-      tagged &&
-      (elements.find((e) => e39g(e)?.kind === kind && sameGroup(e, shape)) ??
-        (isOriginal(shape) ? byId.get(kind === "task-text" ? elementIds.taskText(tagged.id) : elementIds.taskNumber(tagged.id)) : undefined));
+    // The words and number of this task or of a copy of it: the ones grouped most closely with the dot. The
+    // person may have put other tasks, or the copy, in a group with it.
+    const ofKind = (kind: "task-text" | "task-number") => {
+      if (!tagged) return undefined;
+      const drawnOne = isOriginal(shape) ? byId.get(kind === "task-text" ? elementIds.taskText(tagged.id) : elementIds.taskNumber(tagged.id)) : undefined;
+      const own = elements.filter((e) => {
+        const o = e39g(e);
+        return o?.kind === kind && o.task === tagged.id;
+      });
+      const grouped = closest(own, (e) => groupDistance(shape, e));
+      return drawnOne && (!grouped.length || grouped.includes(drawnOne)) ? drawnOne : grouped[0];
+    };
     const label = ofKind("task-text");
     let words = (label && textOf(label)) || (typed && textOf(typed)) || "";
     if (!words) {
@@ -237,7 +255,7 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
   const known = (previous?.tasks ?? []).flatMap((p) => raw.filter((r) => r.task.id === p.id).map((r) => r.task));
   const tasks = [...known, ...inOrder(raw.map((r) => r.task).filter((t) => !prevTasks.has(t.id)))];
 
-  // Notes: every other piece of text. One grouped with a dot is that task's; else it's the nearest task's.
+  // Notes: every other piece of text. One grouped with a dot is that task's (the most closely grouped one's); else it's the nearest task's.
   const prevNotes = previous?.notes ?? [];
   const noteRank = (n: ImpactUrgencyNote) => {
     const exact = prevNotes.findIndex((p) => p.text === n.text && p.near === n.near);
@@ -252,8 +270,9 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
       used.add(n);
       const d = e39g(n);
       const own = d?.kind === "note" && d.near ? raw.find((r) => r.task.id === d.near) : undefined;
-      const close = raw.map((r) => ({ r, d: gap(n, r) })).filter((c) => c.d <= LAYOUT.noteDistance);
-      const on = raw.find((r) => sameGroup(n, r.el)) ?? close.find((c) => c.r === own)?.r ?? close.sort((a, b) => a.d - b.d)[0]?.r;
+      const grouped = closest(raw, (r) => groupDistance(n, r.el));
+      const close = (grouped.length ? grouped : raw).map((r) => ({ r, d: gap(n, r) })).filter((c) => grouped.length || c.d <= LAYOUT.noteDistance);
+      const on = close.find((c) => c.r === own)?.r ?? close.sort((a, b) => a.d - b.d)[0]?.r;
       return { text: textOf(n), ...(on ? { near: on.task.id } : {}) };
     })
     .sort((a, b) => {

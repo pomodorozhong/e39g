@@ -140,6 +140,31 @@ describe("readImpactUrgency", () => {
     expect(lines(scene, r.board).text).toEqual(['Moved "Sign a second flour supplier" within Schedule (impact 72 to 62).']);
   });
 
+  test("grouping two tasks together keeps each one's words, number and notes", () => {
+    const board = { ...sampleBoard(), notes: [{ text: "Closes on Friday", near: "permit" }, { text: "Ask Sam", near: "van" }] };
+    for (const nested of [true, false]) {
+      const scene = draft(board);
+      // Excalidraw adds the new group after the ones an element is in; ungrouping first leaves only the new one.
+      for (const e of [...groupOf(scene, "permit"), ...groupOf(scene, "van")]) e.groupIds = nested ? [...(e.groupIds as string[]), "both"] : ["both"];
+      expect(lines(scene, board), nested ? "nested" : "flat").toMatchObject({ changes: [], warnings: [], board });
+    }
+  });
+
+  test("a dot grouped with its copy keeps its own words, and so does the copy", () => {
+    for (const copyFirst of [true, false]) {
+      const scene = draft();
+      const copies = JSON.parse(JSON.stringify(groupOf(scene, "permit"))) as ExElement[];
+      for (const e of copies) Object.assign(e, { id: `copy-${e.id}`, groupIds: ["copied"], y: e.y + 172 });
+      reword(copies.find((e) => e.id.includes("task-text"))!, "Renew the van permit");
+      reword(copies.find((e) => e.id.includes("note"))!, "Closes in May");
+      for (const e of [...groupOf(scene, "permit"), ...copies]) e.groupIds = [...(e.groupIds as string[]), "both"];
+      scene.elements = copyFirst ? [...copies, ...scene.elements] : [...scene.elements, ...copies];
+      const r = lines(scene);
+      expect(r.text).toEqual(['Added "Renew the van permit" in Do first (impact 75, urgency 92).', 'Added the note "Closes in May" next to "Renew the van permit".']);
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
   test("a resize that also moves the dot is read as both, with a warning", () => {
     const scene = draft();
     find(scene, elementIds.task("oven")).width = find(scene, elementIds.task("oven")).height = 2 * RADIUS.weeks;
