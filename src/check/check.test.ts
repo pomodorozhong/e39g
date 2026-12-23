@@ -68,6 +68,9 @@ test("tells a failed check apart from a drawing with problems", slow, async () =
   const { file } = await sampleDrawing();
   expect(await main(["check", file, "--chrome", "/no/such/chrome"])).toBe(2);
   expect(errors.join("\n")).toContain("/no/such/chrome");
+  await writeFile(file, "{bad");
+  expect(await main(["check", file])).toBe(2);
+  expect(errors.join("\n")).toContain("is not valid JSON");
   expect(await main(["check"])).toBe(2);
   expect(out).toEqual([]);
 });

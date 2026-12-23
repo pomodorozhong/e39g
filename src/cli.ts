@@ -300,12 +300,12 @@ async function cmdCheck(args: string[]): Promise<number> {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, chrome: { type: "string" } } });
   const [file] = positionals;
   if (!file) throw new UsageError("Name the drawing: e39g check <drawing.excalidraw>");
-  const scene = await readJson(file);
   let issues: Awaited<ReturnType<typeof checkDrawing>>;
   try {
-    issues = await checkDrawing({ file, scene, chrome: values.chrome });
+    issues = await checkDrawing({ file, scene: await readJson(file), chrome: values.chrome });
   } catch (err) {
-    if (err instanceof ExcalidrawCliError) throw new UsageError(err.message);
+    // Exit code 1 means the drawing has problems, so a file that can't be read mustn't use it.
+    if (err instanceof ExcalidrawCliError || err instanceof BoardFileError) throw new UsageError(err.message);
     throw err;
   }
   if (values.json) console.log(JSON.stringify({ issues }, null, 2));
