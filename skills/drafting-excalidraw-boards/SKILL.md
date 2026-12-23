@@ -1,6 +1,6 @@
 ---
 name: drafting-excalidraw-boards
-description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board, a weekly plan, or what blocks what in a plan, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
+description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board, a weekly plan, what blocks what in a plan, or what to do first by impact and urgency, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
 ---
 
 # Draft an Excalidraw board with e39g
@@ -12,7 +12,7 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.1.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
+Node.js 20 or later, and the e39g CLI: this skill needs e39g 0.2.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
 1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
    - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
@@ -36,6 +36,7 @@ Pick the template:
 
 - **`kanban`**: cards in columns and lanes, such as a week plan or a backlog. The column a card sits in is the information.
 - **`dependencies`**: tasks and what blocks what, to untangle a plan's order. The arrows are the information, and e39g lays the board out from them. See [Dependencies boards](#dependencies-boards) below.
+- **`impact-urgency`**: tasks placed by how much they matter and how soon they must happen, to decide what comes first. Where a dot sits is the information. See [Impact and urgency boards](#impact-and-urgency-boards) below.
 
 Start from `e39g new <template> <name>.json`, or write the file directly. `e39g schema <template>` prints the full format; the short version for kanban:
 
@@ -87,6 +88,30 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 - Put estimates in `notes`. Put anything long, such as "done when", in `data`.
 - `e39g draft` prints what can start now, groups split by a task outside them, and arrows it left off because other arrows already imply them. Pass that on to the user: a split PR is often the knot they need to untangle.
 
+### Impact and urgency boards
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/impact-urgency.json",
+  "template": "impact-urgency",
+  "title": "Bakery, week 12",
+  "axes": { "impact": { "low": "Nice to have", "high": "Keeps the shop open" }, "urgency": { "low": "Can wait for months", "high": "Must happen today" } },
+  "tasks": [
+    { "id": "permit", "text": "Renew the food permit", "impact": 95, "urgency": 92, "effort": "hour" },
+    { "id": "hire", "text": "Hire a second baker", "impact": 88, "urgency": 48, "effort": "weeks" }
+  ],
+  "stop": { "after": 1 },
+  "notes": [{ "near": "permit", "text": "Closes on Friday" }]
+}
+```
+
+- `impact` and `urgency` run from 0 to 100, and over 50 is high. They are your first guess for the user to correct, so spread the tasks out: scores that are all 70 to 90 decide nothing.
+- The order is the distance from the top right corner, with both scores counting equally. e39g works it out, so never store a rank.
+- `axes` says what the ends mean on this board. Use words that settle an argument, such as "Keeps the shop open", at most 30 characters.
+- `effort` is `"hour"`, `"day"` (the default) or `"weeks"`. It sets the dot's size, not the order.
+- `stop.after` is how many tasks there is room for. Leave `stop` out if the user hasn't said, or set a guess and say it's one. `stop.label` changes the words from "This week stops here".
+- Keep it to about 20 tasks. With more, words overlap where tasks share a spot.
+
 ## 2. Draft the drawing and hand it over
 
 1. Run `e39g draft <name>.json`. It writes `<name>.excalidraw` next to it, and refuses to draw over an existing drawing because the user may have edited it. If one exists, run step 3 on it first. Use `--force` only when the user says to throw their edits away.
@@ -105,6 +130,14 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
    - Fill a card grey to mark it done. Delete the dot on a card's corner to mark it no longer in progress, or copy a dot onto another card to mark that one in progress.
    - Edit the words on or above a card; add a task by drawing a box and typing in it; delete a card to remove a task.
    - Type loose text next to a card to leave a note on it.
+
+   For impact and urgency:
+   - Drag a dot to change its impact (up) and urgency (right). To change its effort, double-click it and resize it.
+   - Drag the red stop line up or down the list to change how much fits.
+   - Copy a dot and change its words, or draw a box and type in it, to add a task; delete a dot to remove one.
+   - Edit the words beside a dot, at the ends of the axes, or on the stop line.
+   - Type loose text next to a dot to leave a note on it.
+   - The numbers and the list don't change while they drag. They're drawn again on the next draft.
 5. Wait until they say they're done.
 
 ## 3. Read the edits back
@@ -112,6 +145,7 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 Run `e39g read <name>.excalidraw`. It compares the drawing with the board file, prints one line per change, then rewrites the board file. Add `--json` for structured output, or `--dry-run` to look without rewriting the file.
 
 - For a dependencies board, `read` also prints "What this means": tasks that can start now and couldn't before, tasks now blocked, and split groups. It warns about a red or green that disagrees with the arrows (the colour isn't stored) and about cards dragged sideways. If the new arrows form a loop, it names the tasks and leaves the board file alone: ask the user which arrow to delete.
+- For an impact and urgency board, `read` also prints the new order and which tasks crossed the stop line. Tell the user both, since the drawing still shows the old numbers, and offer to draft it again.
 - Treat the change list as what the user did. Notes next to a card are often their reason: read them with the changes.
 - Read every warning. A warning means e39g had to guess, such as a card dropped between two columns or an arrow with a loose end. Ask the user about each guess that matters before acting on it.
 - Cards the user added get ids made from their words plus a code from their shape, such as `buy-milk-x7k2q9`, and keep those ids if the user rewords them later. Don't rename these ids in the board file: the code is how `e39g read` finds the card again. They have no `data`: fill it in the board file if your workflow needs it, and e39g keeps it from then on.

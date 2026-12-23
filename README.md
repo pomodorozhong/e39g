@@ -50,7 +50,7 @@ To update, run `git pull && npm ci` in the clone. The links and the command pick
 ## Quick start
 
 ```sh
-e39g new kanban week.json     # a starter board file (or: e39g new dependencies plan.json)
+e39g new kanban week.json     # a starter board file (or: dependencies, or impact-urgency)
 e39g draft week.json          # writes week.excalidraw
 e39g open week.excalidraw     # edit it in your browser; it saves as you go
 e39g read week.excalidraw     # lists your changes and rewrites week.json
@@ -78,7 +78,7 @@ It runs Excalidraw in a headless Google Chrome or Chromium, so one must be insta
 
 ## Templates
 
-Two so far, `kanban` and `dependencies`.
+Three so far: `kanban`, `dependencies` and `impact-urgency`.
 
 **`kanban`**: columns left to right, optional swimlanes (lanes) top to bottom, cards, arrows between cards (links), and free text (notes). For examples, see [a plain kanban board](examples/project.json) and [a week plan with lanes and an arrow](examples/week.json). Run `e39g schema` for the full format. The board file's `$schema` line gives you autocomplete and checks in editors such as VS Code.
 
@@ -90,7 +90,11 @@ Each card has an optional `data` object for your own fields, such as an issue nu
 
 **`dependencies`**: tasks and what blocks what, for untangling a plan ([example](examples/launch.json), [design](docs/templates/dependencies.md)). Each task lists the tasks it blocks, and e39g lays the board out from those arrows: columns from "Can start now" to "Waits on 3 in a row", and bands by any group field, such as owner or PR (`e39g draft --lanes pr` draws the same file by PR). Green means a task can start now, green with a dot on its corner means it's in progress, red means blocked, and faded grey means done; blocked is worked out from the arrows, so it never goes stale. An optional `tag` puts a few words in small caps above a card. `e39g draft` also prints what can start now and any PR that something outside it splits in two. `e39g read` reads it back: new and deleted arrows, cards dragged to another band, cards filled grey (done), and dots copied onto a card (in progress) or deleted (no longer in progress), edited words and tags, added and deleted tasks, and notes. Then it says what that means: what can start now, what became blocked, and any split. Arrows that would form a loop are refused, and the board file is left alone.
 
+**`impact-urgency`**: tasks placed by how much they matter and how soon they must happen, for deciding what comes first ([example](examples/priorities.json), [design](docs/templates/impact-urgency.md)). Each task is a numbered dot, sized by its effort, on a board with impact going up and urgency going right. The nearer the top right corner, the earlier it comes, and a list beside the board shows the order, with a "This week stops here" line after the tasks there is room for. `e39g read` reads back dragged dots (new scores), resized dots (new effort), a dragged stop line, edited words, added and deleted tasks, and notes. Then it prints the new order and what crossed the line.
+
 ## What the drawing understands
+
+This table is for `kanban`. The [`dependencies`](docs/templates/dependencies.md) and [`impact-urgency`](docs/templates/impact-urgency.md) designs have their own.
 
 | You do this in the editor | `e39g read` reports |
 | --- | --- |
