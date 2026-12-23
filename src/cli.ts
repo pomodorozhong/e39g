@@ -7,6 +7,10 @@ import { formatDependenciesBoard, starterDependenciesBoard } from "./dependencie
 import { describeBoard, draftDependencies } from "./dependencies/draft.js";
 import { describeChange as describeDependenciesChange, readDependencies } from "./dependencies/read.js";
 import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard } from "./dependencies/schema.js";
+import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./impact-urgency/board-file.js";
+import { describeBoard as describeImpactUrgencyBoard, draftImpactUrgency } from "./impact-urgency/draft.js";
+import { describeChange as describeImpactUrgencyChange, readImpactUrgency } from "./impact-urgency/read.js";
+import { impactUrgencyJsonSchema, parseImpactUrgencyBoard, type ImpactUrgencyBoard } from "./impact-urgency/schema.js";
 import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
 import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
@@ -17,7 +21,7 @@ import { readVersion } from "./version.js";
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
 Usage:
-  e39g new <kanban|dependencies> <board.json> [--title <title>]
+  e39g new <kanban|dependencies|impact-urgency> <board.json> [--title <title>]
       Write a starter board file.
   e39g draft <board.json> [-o <drawing.excalidraw>] [--force] [--lanes <field>]
       Draw the board file as an Excalidraw drawing (next to it by default).
@@ -28,7 +32,7 @@ Usage:
       Draw a PNG (or SVG) of the drawing with Excalidraw's own export, in headless Chrome.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
-  e39g schema [kanban|dependencies]
+  e39g schema [kanban|dependencies|impact-urgency]
       Print the JSON schema for a template's board files (kanban by default).
   e39g --version
       Print the version of e39g.
@@ -60,21 +64,27 @@ async function readJson(path: string): Promise<unknown> {
   }
 }
 
-const TEMPLATES = ["kanban", "dependencies"] as const;
+const TEMPLATES = ["kanban", "dependencies", "impact-urgency"] as const;
 type Template = (typeof TEMPLATES)[number];
 
-async function loadBoard(path: string): Promise<KanbanBoard> {
-  const board = await loadAnyBoard(path);
-  if (board.template !== "kanban") throw new UsageError(`${path} is a ${board.template} board, not a kanban board.`);
-  return board;
+type AnyBoard = KanbanBoard | DependenciesBoard | ImpactUrgencyBoard;
+
+/** The board file a drawing is read against, if there is one. It must be of the drawing's template. */
+async function loadPrevious<T extends Template>(boardFile: string, drawing: string, template: T): Promise<Extract<AnyBoard, { template: T }> | undefined> {
+  if (!(await exists(boardFile))) return undefined;
+  const board = await loadAnyBoard(boardFile);
+  if (board.template !== template) throw new UsageError(`${boardFile} is a ${board.template} board, but ${drawing} is a ${template} drawing.`);
+  return board as Extract<AnyBoard, { template: T }>;
 }
 
 /** Read a board file of any template, picking the parser from its "template" field. */
-async function loadAnyBoard(path: string): Promise<KanbanBoard | DependenciesBoard> {
+async function loadAnyBoard(path: string): Promise<AnyBoard> {
   const value = await readJson(path);
   try {
     const template = (value as { template?: unknown } | null)?.template;
-    return template === "dependencies" ? parseDependenciesBoard(value) : parseKanbanBoard(value);
+    if (template === "dependencies") return parseDependenciesBoard(value);
+    if (template === "impact-urgency") return parseImpactUrgencyBoard(value);
+    return parseKanbanBoard(value);
   } catch (err) {
     if (err instanceof BoardFileError) throw new BoardFileError(`${path}: ${err.message}`);
     throw err;
@@ -84,10 +94,15 @@ async function loadAnyBoard(path: string): Promise<KanbanBoard | DependenciesBoa
 async function cmdNew(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { title: { type: "string" }, force: { type: "boolean" } } });
   const [template, file] = positionals;
-  if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Name a template, ${TEMPLATES.map((t) => `"${t}"`).join(" or ")}: e39g new kanban <board.json>`);
+  if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Name a template, one of ${TEMPLATES.map((t) => `"${t}"`).join(", ")}: e39g new kanban <board.json>`);
   if (!file) throw new UsageError(`Name the board file to write: e39g new ${template} <board.json>`);
   if (!values.force && (await exists(file))) throw new UsageError(`${file} already exists. Pass --force to replace it.`);
-  await writeFile(file, template === "dependencies" ? formatDependenciesBoard(starterDependenciesBoard(values.title)) : formatKanbanBoard(starterKanbanBoard(values.title)));
+  const starters: Record<Template, () => string> = {
+    kanban: () => formatKanbanBoard(starterKanbanBoard(values.title)),
+    dependencies: () => formatDependenciesBoard(starterDependenciesBoard(values.title)),
+    "impact-urgency": () => formatImpactUrgencyBoard(starterImpactUrgencyBoard(values.title)),
+  };
+  await writeFile(file, starters[template as Template]());
   console.log(`Wrote ${file}. Next: e39g draft ${file}`);
 }
 
@@ -106,10 +121,11 @@ async function cmdDraft(args: string[]) {
   const out = values.out ?? sibling(file, ".excalidraw");
   if (!values.force && (await exists(out)))
     throw new UsageError(`${out} already exists and may hold edits. Run e39g read on it first, or pass --force to draw over it.`);
-  const drawing = board.template === "dependencies" ? draftDependencies(board, { lanes: values.lanes }) : draftKanban(board);
+  const drawing = board.template === "dependencies" ? draftDependencies(board, { lanes: values.lanes }) : board.template === "impact-urgency" ? draftImpactUrgency(board) : draftKanban(board);
   await writeFile(out, `${JSON.stringify(drawing, null, 2)}\n`);
   console.log(`Wrote ${out}. Next: e39g open ${out}`);
   if (board.template === "dependencies") console.log(describeBoard(board).join("\n"));
+  if (board.template === "impact-urgency") console.log(describeImpactUrgencyBoard(board).join("\n"));
 }
 
 async function cmdRead(args: string[]) {
@@ -122,9 +138,10 @@ async function cmdRead(args: string[]) {
   if (!file) throw new UsageError("Name the drawing: e39g read <drawing.excalidraw>");
   const scene = await readJson(file);
   if (templateOf(scene) === "dependencies") return readDependenciesDrawing(file, scene, values);
+  if (templateOf(scene) === "impact-urgency") return readImpactUrgencyDrawing(file, scene, values);
   const boardFile = values.board ?? sibling(file, ".json");
-  const previous = (await exists(boardFile)) ? await loadBoard(boardFile) : undefined;
-  const result = readKanban(await readJson(file), previous);
+  const previous = await loadPrevious(boardFile, file, "kanban");
+  const result = readKanban(scene, previous);
   const board = parseKanbanBoard(result.board);
   if (!values["dry-run"]) await writeFile(boardFile, formatKanbanBoard(board));
 
@@ -149,12 +166,7 @@ async function cmdRead(args: string[]) {
 
 async function readDependenciesDrawing(file: string, scene: unknown, values: { board?: string; "dry-run"?: boolean; json?: boolean }) {
   const boardFile = values.board ?? sibling(file, ".json");
-  let previous: DependenciesBoard | undefined;
-  if (await exists(boardFile)) {
-    const board = await loadAnyBoard(boardFile);
-    if (board.template !== "dependencies") throw new UsageError(`${boardFile} is a ${board.template} board, but ${file} is a dependencies drawing.`);
-    previous = board;
-  }
+  const previous = await loadPrevious(boardFile, file, "dependencies");
   const result = readDependencies(scene, previous);
   if (result.loop) {
     const loop = [...result.loop, result.loop[0]].map((t) => `"${t}"`).join(" → ");
@@ -168,22 +180,32 @@ async function readDependenciesDrawing(file: string, scene: unknown, values: { b
     console.log(JSON.stringify({ boardFile, written: write, ...result, board }, null, 2));
     return;
   }
+  printReport(boardFile, write, result.changes?.map((c) => describeDependenciesChange(c, board, previous)), result);
+}
+
+async function readImpactUrgencyDrawing(file: string, scene: unknown, values: { board?: string; "dry-run"?: boolean; json?: boolean }) {
+  const boardFile = values.board ?? sibling(file, ".json");
+  const previous = await loadPrevious(boardFile, file, "impact-urgency");
+  const result = readImpactUrgency(scene, previous);
+  const board = parseImpactUrgencyBoard(result.board);
+  const write = !values["dry-run"];
+  if (write) await writeFile(boardFile, formatImpactUrgencyBoard(board));
+  if (values.json) {
+    console.log(JSON.stringify({ boardFile, written: write, ...result, board }, null, 2));
+    return;
+  }
+  printReport(boardFile, write, result.changes?.map((c) => describeImpactUrgencyChange(c, board, previous)), result);
+}
+
+/** Print what `read` found: the changes (none when there was no board file to compare with), what they mean, and the warnings. */
+function printReport(boardFile: string, written: boolean, changes: string[] | undefined, { meaning, warnings }: { meaning: string[]; warnings: string[] }) {
   const lines: string[] = [];
-  if (result.changes === null) lines.push("No board file to compare with, so this lists no changes.");
-  else if (result.changes.length === 0) lines.push("No changes.");
-  else {
-    lines.push("Changes:");
-    for (const c of result.changes) lines.push(`- ${describeDependenciesChange(c, board, previous)}`);
-  }
-  if (result.meaning.length) {
-    lines.push("", "What this means:");
-    for (const m of result.meaning) lines.push(`- ${m}`);
-  }
-  if (result.warnings.length) {
-    lines.push("", "Warnings:");
-    for (const w of result.warnings) lines.push(`- ${w}`);
-  }
-  lines.push("", write ? `Wrote ${boardFile}.` : `Dry run: ${boardFile} was not changed.`);
+  if (!changes) lines.push("No board file to compare with, so this lists no changes.");
+  else if (changes.length === 0) lines.push("No changes.");
+  else lines.push("Changes:", ...changes.map((c) => `- ${c}`));
+  if (meaning.length) lines.push("", "What this means:", ...meaning.map((m) => `- ${m}`));
+  if (warnings.length) lines.push("", "Warnings:", ...warnings.map((w) => `- ${w}`));
+  lines.push("", written ? `Wrote ${boardFile}.` : `Dry run: ${boardFile} was not changed.`);
   console.log(lines.join("\n"));
 }
 
@@ -279,8 +301,8 @@ export async function main(argv: string[]): Promise<number> {
         break;
       case "schema": {
         const [template = "kanban"] = rest;
-        if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Unknown template "${template}". Pick ${TEMPLATES.join(" or ")}.`);
-        console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : kanbanJsonSchema(), null, 2));
+        if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Unknown template "${template}". Pick one of ${TEMPLATES.join(", ")}.`);
+        console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : template === "impact-urgency" ? impactUrgencyJsonSchema() : kanbanJsonSchema(), null, 2));
         break;
       }
       case "--version":

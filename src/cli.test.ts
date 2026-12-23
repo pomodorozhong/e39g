@@ -153,10 +153,43 @@ test("read reads a dependencies drawing back, and leaves the board file alone wh
   expect(JSON.parse(await readFile(board, "utf8")).tasks.find((t: any) => t.id === "build").status).toBe("done");
 });
 
-test("schema prints either template's schema", async () => {
+test("new, draft and read make the whole loop for an impact and urgency board", async () => {
+  const board = join(dir, "first.json");
+  const drawing = join(dir, "first.excalidraw");
+  expect(await main(["new", "impact-urgency", board, "--title", "Test"])).toBe(0);
+  out = [];
+  expect(await main(["draft", board])).toBe(0);
+  expect(out.join("\n")).toContain('Above "This week stops here": Replace these tasks with your own, Drag a dot to change its place');
+
+  // Drag the last dot up to the top right, the way the editor would save it.
+  const scene = JSON.parse(await readFile(drawing, "utf8"));
+  const dot = scene.elements.find((e: any) => e.id === "e39g:task:fourth");
+  dot.x += 0.78 * 1020;
+  dot.y -= 0.8 * 860;
+  await writeFile(drawing, JSON.stringify(scene));
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain('Moved "Run e39g read to see your changes" from Drop to Do first (impact 18 to 98, urgency 20 to 98).');
+  expect(out.join("\n")).toContain('Now below "This week stops here": "Drag a dot to change its place".');
+  expect(JSON.parse(await readFile(board, "utf8")).tasks[3]).toMatchObject({ impact: 98, urgency: 98 });
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain("No changes.");
+
+  // A drawing is never read into another template's board file.
+  const kanban = join(dir, "week.json");
+  await main(["new", "kanban", kanban]);
+  expect(await main(["read", drawing, "--board", kanban])).toBe(2);
+  expect(err.join("\n")).toContain("is a kanban board, but");
+});
+
+test("schema prints each template's schema", async () => {
   out = [];
   expect(await main(["schema", "dependencies"])).toBe(0);
   expect(JSON.parse(out.join("\n")).title).toBe("e39g dependencies board");
+  out = [];
+  expect(await main(["schema", "impact-urgency"])).toBe(0);
+  expect(JSON.parse(out.join("\n")).title).toBe("e39g impact-urgency board");
   expect(await main(["schema", "gantt"])).toBe(2);
 });
 

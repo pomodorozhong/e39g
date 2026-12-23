@@ -1,0 +1,25 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/impact-urgency.json",
+  "template": "impact-urgency",
+  "title": "Bakery, week 12",
+  "axes": {
+    "impact": { "low": "Nice to have", "high": "Keeps the shop open" },
+    "urgency": { "low": "Can wait for months", "high": "Must happen today" }
+  },
+  "tasks": [
+    { "id": "permit", "text": "Renew the food permit", "impact": 95, "urgency": 92, "effort": "hour" },
+    { "id": "oven", "text": "Fix the cracked oven door", "impact": 82, "urgency": 78 },
+    { "id": "invoices", "text": "Chase two late invoices", "impact": 58, "urgency": 68, "effort": "hour" },
+    { "id": "hire", "text": "Hire a second baker", "impact": 88, "urgency": 48, "effort": "weeks" },
+    { "id": "supplier", "text": "Sign a second flour supplier", "impact": 72, "urgency": 24, "data": { "supplier": "mill" } },
+    { "id": "menu", "text": "Plan the spring menu", "impact": 64, "urgency": 36 },
+    { "id": "loyalty", "text": "Try a loyalty card", "impact": 56, "urgency": 12, "effort": "weeks" },
+    { "id": "reviews", "text": "Answer this week's reviews", "impact": 34, "urgency": 74, "effort": "hour" },
+    { "id": "flyer", "text": "Approve the street fair flyer", "impact": 22, "urgency": 88, "effort": "hour" },
+    { "id": "van", "text": "Compare van leases", "impact": 40, "urgency": 30 },
+    { "id": "playlist", "text": "Update the shop playlist", "impact": 8, "urgency": 38, "effort": "hour" },
+    { "id": "sign", "text": "Repaint the back sign", "impact": 14, "urgency": 16 }
+  ],
+  "stop": { "after": 4 },
+  "notes": [{ "text": "Closes on Friday", "near": "permit" }]
+}

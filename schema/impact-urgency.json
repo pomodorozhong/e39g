@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string",
+      "const": "impact-urgency"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The board's title, shown above it."
+    },
+    "font": {
+      "description": "The font for all text: \"normal\" (Nunito, the default), \"hand-drawn\" (Excalifont) or \"code\" (Comic Shanns).",
+      "type": "string",
+      "enum": [
+        "normal",
+        "hand-drawn",
+        "code"
+      ]
+    },
+    "axes": {
+      "description": "Plain words for the ends of the axes, such as what high impact means on this board.",
+      "type": "object",
+      "properties": {
+        "impact": {
+          "type": "object",
+          "properties": {
+            "low": {
+              "description": "What the low end of impact means, in plain words.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            },
+            "high": {
+              "description": "What the high end of impact means, in plain words.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            }
+          },
+          "additionalProperties": false
+        },
+        "urgency": {
+          "type": "object",
+          "properties": {
+            "low": {
+              "description": "What the low end of urgency means, in plain words.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            },
+            "high": {
+              "description": "What the high end of urgency means, in plain words.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "tasks": {
+      "default": [],
+      "description": "The tasks. Their order on the board comes from impact and urgency; file order only breaks ties.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the task is, in a few words."
+          },
+          "impact": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "How much the task matters, from 0 to 100. Over 50 is high impact."
+          },
+          "urgency": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "How soon the task must happen, from 0 to 100. Over 50 is urgent."
+          },
+          "effort": {
+            "description": "Roughly how long it takes, drawn as the size of its dot: \"hour\", \"day\" (the default) or \"weeks\".",
+            "type": "string",
+            "enum": [
+              "hour",
+              "day",
+              "weeks"
+            ]
+          },
+          "data": {
+            "description": "Your own fields, such as an issue number. e39g keeps them on the task and never reads them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "impact",
+          "urgency"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stop": {
+      "description": "A line across the ordered list, under the last task there is room for. Left out, no line.",
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many tasks, counted from the first, sit above the line."
+        },
+        "label": {
+          "description": "The words on the line. Left out, \"This week stops here\".",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "after"
+      ],
+      "additionalProperties": false
+    },
+    "notes": {
+      "description": "Short words next to a task, or under the board.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The note's words."
+          },
+          "near": {
+            "description": "The id of the task the note sits next to. Left out, the note sits under the board.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "template",
+    "title"
+  ],
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/impact-urgency.json",
+  "title": "e39g impact-urgency board"
+}

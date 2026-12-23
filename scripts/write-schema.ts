@@ -2,9 +2,10 @@
 // if a committed file is out of date instead of writing it.
 import { readFile, writeFile } from "node:fs/promises";
 import { dependenciesJsonSchema } from "../src/dependencies/schema.js";
+import { impactUrgencyJsonSchema } from "../src/impact-urgency/schema.js";
 import { kanbanJsonSchema } from "../src/kanban/schema.js";
 
-const schemas = { "kanban.json": kanbanJsonSchema(), "dependencies.json": dependenciesJsonSchema() };
+const schemas = { "kanban.json": kanbanJsonSchema(), "dependencies.json": dependenciesJsonSchema(), "impact-urgency.json": impactUrgencyJsonSchema() };
 let stale = false;
 for (const [name, schema] of Object.entries(schemas)) {
   const path = new URL(`../schema/${name}`, import.meta.url);
