@@ -1,72 +1,67 @@
-import { access, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { main } from "../cli.js";
-import { draftKanban } from "../kanban/draft.js";
-import { sampleBoard } from "../kanban/fixtures.js";
-import { findChrome, renderDrawing } from "./render.js";
+import { hasBrowser, sampleDrawing } from "./fixtures.js";
 
-// These tests drive a real headless Chrome on the built render page, so they
-// need `npm run build` and a Chrome or Chromium; without either they are skipped.
-const appDir = fileURLToPath(new URL("../../dist/editor-app/", import.meta.url));
-const built = await access(join(appDir, "render.html")).then(
-  () => true,
-  () => false,
-);
-const chrome = await findChrome().catch(() => undefined);
-const canRender = built && !!chrome;
+// Most of these draw in a real browser, through Excalidraw's CLI.
+const canRender = await hasBrowser();
+const slow = { timeout: 90_000 };
 
-async function drawing() {
-  const dir = await mkdtemp(join(tmpdir(), "e39g-render-"));
-  const file = join(dir, "board.excalidraw");
-  await writeFile(file, JSON.stringify(draftKanban(sampleBoard())));
-  return { dir, file };
-}
+let errors: string[];
+beforeEach(() => {
+  errors = [];
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation((...a) => void errors.push(a.join(" ")));
+});
+afterEach(() => vi.restoreAllMocks());
 
 /** Width and height from a PNG's header. */
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
-/** The browser profiles e39g render has left in the temp folder. */
-const profiles = async () => (await readdir(tmpdir())).filter((name) => name.startsWith("e39g-chrome-"));
-
-test.skipIf(!canRender)("draws a PNG with Excalidraw's export, at the asked scale, and leaves no browser profile behind", { timeout: 60_000 }, async () => {
-  const { file } = await drawing();
-  const before = await profiles();
-  const one = await renderDrawing({ file, format: "png", scale: 1, appDir });
-  const two = await renderDrawing({ file, format: "png", scale: 2, appDir });
-  expect((await profiles()).filter((name) => !before.includes(name))).toEqual([]);
+test.skipIf(!canRender)("draws a PNG next to the drawing, at twice the size unless told otherwise", slow, async () => {
+  const { dir, file } = await sampleDrawing();
+  const single = join(dir, "single.png");
+  expect(await main(["render", file])).toBe(0);
+  expect(await main(["render", file, "--scale", "1", "-o", single])).toBe(0);
+  const [two, one] = [await readFile(join(dir, "board.png")), await readFile(single)];
   expect(one.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   expect(pngSize(one).width).toBeGreaterThan(300);
   expect(pngSize(two).width).toBe(pngSize(one).width * 2);
 });
 
-test.skipIf(!canRender)("draws an SVG that Excalidraw marks as its own", { timeout: 60_000 }, async () => {
-  const { file } = await drawing();
-  const svg = (await renderDrawing({ file, format: "svg", appDir })).toString("utf8");
-  expect(svg).toMatch(/^<svg/);
-  expect(svg).toContain("svg-source:excalidraw");
+test.skipIf(!canRender)("draws light unless --dark is given, whatever the drawing was saved with", slow, async () => {
+  const { dir, file } = await sampleDrawing();
+  const scene = JSON.parse(await readFile(file, "utf8"));
+  await writeFile(file, JSON.stringify({ ...scene, appState: { ...scene.appState, exportWithDarkMode: true } }));
+  const [light, dark] = [join(dir, "light.svg"), join(dir, "dark.svg")];
+  expect(await main(["render", file, "-o", light])).toBe(0);
+  expect(await main(["render", file, "-o", dark, "--dark"])).toBe(0);
+  const background = async (path: string) => (await readFile(path, "utf8")).match(/<rect[^>]*fill="([^"]+)"/)?.[1];
+  expect(await background(light)).toBe(scene.appState.viewBackgroundColor);
+  expect(await background(dark)).not.toBe(scene.appState.viewBackgroundColor);
 });
 
-test.skipIf(!canRender)("reports the page's error for a file that isn't a drawing", { timeout: 60_000 }, async () => {
-  const { dir } = await drawing();
+test.skipIf(!canRender)("draws an SVG with its font inside", slow, async () => {
+  const { dir, file } = await sampleDrawing();
+  expect(await main(["render", file, "--svg"])).toBe(0);
+  const svg = await readFile(join(dir, "board.svg"), "utf8");
+  expect(svg).toContain("<svg");
+  expect(svg).toMatch(/font-family: *Nunito/);
+  expect(svg).toContain("data:font/woff2");
+});
+
+test.skipIf(!canRender)("says why a file can't be drawn, and writes no picture", slow, async () => {
+  const { dir } = await sampleDrawing();
   const file = join(dir, "empty.excalidraw");
   await writeFile(file, JSON.stringify({ type: "excalidraw", elements: [] }));
-  await expect(renderDrawing({ file, format: "png", appDir })).rejects.toThrow("The drawing is empty.");
+  expect(await main(["render", file])).toBe(2);
+  expect(errors.join("\n")).toContain("empty scene");
+  await expect(access(join(dir, "empty.png"))).rejects.toThrow();
 });
 
-test("says what to do when no browser is found", async () => {
-  await expect(findChrome("/no/such/chrome")).rejects.toThrow("No browser at /no/such/chrome.");
-  const { file } = await drawing();
-  const errors: string[] = [];
-  const log = console.error;
-  console.error = (...a: unknown[]) => void errors.push(a.join(" "));
-  try {
-    expect(await main(["render", file, "--chrome", "/no/such/chrome"])).toBe(2);
-  } finally {
-    console.error = log;
-  }
-  expect(errors.join("\n")).toContain("No browser at /no/such/chrome.");
-  expect(await readFile(file, "utf8")).toContain("excalidraw");
+test("says so when there is no browser at --chrome", slow, async () => {
+  const { file } = await sampleDrawing();
+  expect(await main(["render", file, "--chrome", "/no/such/chrome"])).toBe(2);
+  expect(errors.join("\n")).toContain("/no/such/chrome");
 });

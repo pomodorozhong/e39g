@@ -7,6 +7,7 @@ import { formatDependenciesBoard, starterDependenciesBoard } from "./dependencie
 import { describeBoard, draftDependencies } from "./dependencies/draft.js";
 import { describeChange as describeDependenciesChange, readDependencies } from "./dependencies/read.js";
 import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard } from "./dependencies/schema.js";
+import { ExcalidrawCliError } from "./excalidraw/cli.js";
 import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./impact-urgency/board-file.js";
 import { describeBoard as describeImpactUrgencyBoard, draftImpactUrgency } from "./impact-urgency/draft.js";
 import { describeChange as describeImpactUrgencyChange, readImpactUrgency } from "./impact-urgency/read.js";
@@ -15,7 +16,7 @@ import { formatKanbanBoard, starterKanbanBoard } from "./kanban/board-file.js";
 import { draftKanban } from "./kanban/draft.js";
 import { describeChange, readKanban } from "./kanban/read.js";
 import { BoardFileError, kanbanJsonSchema, parseKanbanBoard, type KanbanBoard } from "./kanban/schema.js";
-import { RenderError, renderToFile } from "./render/render.js";
+import { renderToFile } from "./render/render.js";
 import { readVersion } from "./version.js";
 
 const HELP = `e39g: excalidraw but made for agent assisted thinking
@@ -29,7 +30,7 @@ Usage:
   e39g open <drawing.excalidraw> [--port <n>] [--no-browser]
       Edit the drawing in a local editor that saves back to the file.
   e39g render <drawing.excalidraw> [-o <picture>] [--svg] [--scale <n>] [--dark] [--chrome <path>]
-      Draw a PNG (or SVG) of the drawing with Excalidraw's own export, in headless Chrome.
+      Draw a PNG (or SVG) of the drawing with Excalidraw's own CLI, in an installed browser.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
   e39g schema [kanban|dependencies|impact-urgency]
@@ -282,9 +283,10 @@ async function cmdRender(args: string[]) {
   if (!(scale > 0 && scale <= 8)) throw new UsageError(`--scale must be a number above 0 and at most 8, not "${values.scale}".`);
   const out = values.out ?? sibling(file, `.${format}`);
   try {
-    await renderToFile({ file, out, format, scale, theme: values.dark ? "dark" : "light", chrome: values.chrome });
+    const warning = await renderToFile({ file, out, format, scale, theme: values.dark ? "dark" : "light", chrome: values.chrome });
+    if (warning) console.error(warning);
   } catch (err) {
-    if (err instanceof RenderError) throw new UsageError(err.message);
+    if (err instanceof ExcalidrawCliError) throw new UsageError(err.message);
     throw err;
   }
   console.log(`Wrote ${out}.`);

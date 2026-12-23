@@ -31,19 +31,10 @@ export interface EditorServer {
  * and only a request carrying the random token can read or write the file,
  * and only that one file.
  */
-export interface RenderResult {
-  /** The image, or the page's error message when `error` is true. */
-  body: Buffer;
-  type: string;
-  error: boolean;
-}
-
 export async function startEditor(options: {
   file: string;
   port?: number;
   appDir?: string;
-  /** Render mode: accept one picture of the drawing from the render page (see `e39g render`). */
-  onRender?: (result: RenderResult) => void;
 }): Promise<EditorServer> {
   const file = resolve(options.file);
   const appDir = resolve(options.appDir ?? DEFAULT_APP_DIR);
@@ -106,14 +97,6 @@ export async function startEditor(options: {
           return send(res, 200, "Saved.", "text/plain; charset=utf-8", { etag: await version() });
         }
         return send(res, 405, "Method not allowed");
-      }
-
-      if (url.pathname === "/api/render") {
-        if (!options.onRender || req.headers["x-e39g-token"] !== token) return send(res, 403, "Forbidden");
-        if (req.method !== "POST") return send(res, 405, "Method not allowed");
-        const body = await readBody(req);
-        options.onRender({ body, type: String(req.headers["content-type"] ?? ""), error: req.headers["x-e39g-render-error"] === "1" });
-        return send(res, 200, "Received.");
       }
 
       if (req.method !== "GET") return send(res, 405, "Method not allowed");

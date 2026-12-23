@@ -17,7 +17,7 @@ e39g stores what each element means on the element itself, in Excalidraw's `cust
 
 ## Install
 
-e39g isn't on npm yet, so you install it from a clone. It needs Node.js 20 or later.
+e39g isn't on npm yet, so you install it from a clone. It needs Node.js 22 or later.
 
 ```sh
 git clone https://github.com/pomodorozhong/e39g.git
@@ -72,9 +72,9 @@ Wrote week.json.
 
 ## Pictures of a drawing
 
-`e39g render <drawing.excalidraw>` writes a PNG next to the drawing using Excalidraw's own export, so the picture has the same fonts, fills and arrows as the editor. Agents use it to check a drawing before handing it over. `-o <file>` picks the output, `--svg` (or an `-o` ending in `.svg`) writes an SVG, `--scale <n>` sets the pixel scale (2 by default), and `--dark` draws it in dark mode.
+`e39g render <drawing.excalidraw>` writes a PNG next to the drawing, drawn by Excalidraw itself, so the picture has the same fonts, fills and arrows as the editor. Agents use it to check a drawing before handing it over. `-o <file>` picks the output, `--svg` (or an `-o` ending in `.svg`) writes an SVG, `--scale <n>` sets the pixel scale (2 by default), and `--dark` draws it in dark mode.
 
-It runs Excalidraw in a headless Google Chrome or Chromium, so one must be installed. e39g looks in the usual places; point it elsewhere with `--chrome <path>`.
+It uses [Excalidraw's own CLI](https://www.npmjs.com/package/@excalidraw/cli), which draws in a browser you already have: Chrome, Edge, Chromium or Firefox. Nothing is uploaded and no account is needed. It looks in the usual places; point it elsewhere with `--chrome <path>`.
 
 ## Templates
 
