@@ -72,6 +72,12 @@ describe("readImpactUrgency", () => {
     expect(lines(scene).text).toEqual(['Changed the effort of "Fix the cracked oven door" to weeks (it was about a day).']);
   });
 
+  test.each(["width", "height"] as const)("resizing only a dot's %s doesn't change its scores either", (side) => {
+    const scene = draft();
+    find(scene, elementIds.task("oven"))[side] += 30;
+    expect(lines(scene)).toMatchObject({ text: ['Changed the effort of "Fix the cracked oven door" to weeks (it was about a day).'], warnings: [] });
+  });
+
   test("dragging the stop line moves it, and dragging it within its gap doesn't", () => {
     const scene = draft();
     find(scene, elementIds.stop).y += 10;

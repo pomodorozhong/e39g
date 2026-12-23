@@ -200,7 +200,7 @@ export function readImpactUrgency(sceneValue: unknown, previous?: ImpactUrgencyB
     const { x, y } = spotOnBoard(shape);
     let scores: Scores;
     // Dragging a corner to resize a dot shifts its centre too, so a resized dot that still covers its old place wasn't moved.
-    const resized = tagged?.drawn && Math.abs(shape.width - 2 * tagged.drawn.radius) >= 1;
+    const resized = tagged?.drawn && [shape.width, shape.height].some((side) => Math.abs(side - 2 * tagged.drawn.radius) >= 1);
     const reach = resized ? { x: shape.width / 2, y: shape.height / 2 } : { x: 1, y: 1 };
     if (tagged?.drawn && Math.abs(x - tagged.drawn.x) < reach.x && Math.abs(y - tagged.drawn.y) < reach.y) scores = { impact: tagged.drawn.impact, urgency: tagged.drawn.urgency };
     else {
