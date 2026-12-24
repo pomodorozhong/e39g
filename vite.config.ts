@@ -1,7 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Builds the local editor page that `e39g open` serves, and the page `e39g render` draws pictures with.
+// Builds the local editor page that `e39g open` serves.
 export default defineConfig({
   root: "src/editor/app",
   base: "./",
@@ -11,6 +11,5 @@ export default defineConfig({
     outDir: "../../../dist/editor-app",
     emptyOutDir: true,
     chunkSizeWarningLimit: 8000,
-    rollupOptions: { input: { index: "src/editor/app/index.html", render: "src/editor/app/render.html" } },
   },
 });

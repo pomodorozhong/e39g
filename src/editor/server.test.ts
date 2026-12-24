@@ -80,17 +80,3 @@ test("serves no file outside the editor page's folder", async () => {
   for (const path of ["/../secret.txt", "/%2e%2e/secret.txt"]) expect((await call(path)).body).not.toBe("secret");
   expect((await call("/..%2fsecret.txt")).status).toBe(403);
 });
-
-test("takes a rendered picture only in render mode, and only with the token", async () => {
-  expect((await call("/api/render", { method: "POST", headers: { "x-e39g-token": server.token }, body: "png" })).status).toBe(403);
-  await server.close();
-  const got: { body: string; type: string; error: boolean }[] = [];
-  server = await startEditor({ file, appDir: join(dir, "app"), onRender: (r) => void got.push({ ...r, body: r.body.toString("utf8") }) });
-  expect((await call("/api/render", { method: "POST", body: "png" })).status).toBe(403);
-  expect((await call("/api/render", { method: "POST", headers: { "x-e39g-token": server.token, "content-type": "image/png" }, body: "png" })).status).toBe(200);
-  expect((await call("/api/render", { method: "POST", headers: { "x-e39g-token": server.token, "x-e39g-render-error": "1" }, body: "boom" })).status).toBe(200);
-  expect(got).toEqual([
-    { body: "png", type: "image/png", error: false },
-    { body: "boom", type: "", error: true },
-  ]);
-});
