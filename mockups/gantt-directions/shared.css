@@ -1,0 +1,107 @@
+/* Shared look of the five Gantt mockups. The page around the board has its own light and dark colours.
+   The board itself is drawn as Excalidraw would draw it: Excalidraw's palette on white, and in dark mode
+   the same fixed filter Excalidraw puts on its canvas (invert(93%) hue-rotate(180deg)), so what you see
+   in dark mode here is what the drawing would look like in e39g's editor. */
+:root {
+  --bg: #f6f6f3;
+  --panel: #ffffff;
+  --ink: #1e1e1e;
+  --muted: #5c5f66;
+  --line: #dcdcd6;
+  --accent: #5b57d1;
+  --chip: #ececf4;
+  color-scheme: light;
+  /* Excalidraw palette, used on the board only. */
+  --x-ink: #1e1e1e;
+  --x-faint: #868e96;
+  --x-grid: #e9ecef;
+  --x-grey: #ced4da;
+  --x-done: #e9ecef;
+  --x-green: #b2f2bb;
+  --x-green-ink: #2f9e44;
+  --x-red: #ffc9c9;
+  --x-red-ink: #e03131;
+  --x-blue: #a5d8ff;
+  --x-blue-ink: #1971c2;
+  --x-violet: #d0bfff;
+  --x-violet-ink: #6741d9;
+  --x-yellow: #ffec99;
+  --x-yellow-ink: #f08c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121212;
+    --panel: #1d1d20;
+    --ink: #e6e6ea;
+    --muted: #a3a6ad;
+    --line: #34343a;
+    --accent: #a8a5ff;
+    --chip: #2a2a33;
+    color-scheme: dark;
+  }
+  :root:not([data-theme="light"]) .board { filter: invert(93%) hue-rotate(180deg); }
+}
+:root[data-theme="dark"] {
+  --bg: #121212;
+  --panel: #1d1d20;
+  --ink: #e6e6ea;
+  --muted: #a3a6ad;
+  --line: #34343a;
+  --accent: #a8a5ff;
+  --chip: #2a2a33;
+  color-scheme: dark;
+}
+:root[data-theme="dark"] .board { filter: invert(93%) hue-rotate(180deg); }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.45 Nunito, ui-rounded, system-ui, sans-serif;
+  padding: 0 24px 40px;
+}
+button, input, select { font: inherit; color: inherit; }
+button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+a { color: var(--accent); }
+
+.top { display: flex; align-items: center; gap: 16px; padding: 16px 0 8px; flex-wrap: wrap; }
+.top h1 { margin: 0; font-size: 22px; font-weight: 800; }
+.top .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--bg); font-size: 16px; margin-right: 4px; vertical-align: 2px; }
+.top .spacer { flex: 1; }
+.back { font-size: 14px; }
+
+.idea { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin: 8px 0 16px; }
+.idea .lede { margin: 0 0 10px; font-size: 16px; max-width: 80ch; }
+.idea .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.idea h2, .log h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 4px; }
+.idea ul { margin: 0; padding-left: 18px; font-size: 14px; }
+.idea li { margin: 2px 0; }
+.idea .how { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.idea .how b { color: var(--ink); }
+
+.boardwrap { border: 1px solid var(--line); border-radius: 12px; overflow: auto; background: #fff; }
+:root[data-theme="dark"] .boardwrap { background: #121212; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .boardwrap { background: #121212; } }
+.board { background: #fff; color: var(--x-ink); position: relative; font-family: Nunito, ui-rounded, system-ui, sans-serif; }
+
+.log { margin-top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.log ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.log li.none { color: var(--muted); list-style: none; margin-left: -18px; }
+.log code { text-transform: none; letter-spacing: 0; }
+
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+@media (max-width: 760px) {
+  body { padding: 0 16px 32px; }
+  .idea .cols { grid-template-columns: 1fr; }
+}
