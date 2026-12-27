@@ -59,3 +59,9 @@ export function cardColorOf(fill: unknown): CardColor {
   }
   return best;
 }
+
+/**
+ * Whether a fill is a real grey, which the plan templates read as done. No fill, or one that isn't a colour,
+ * isn't: a box drawn see-through is still a task to do.
+ */
+export const isGreyFill = (fill: unknown) => rgb(String(fill ?? "").toLowerCase()) !== null && cardColorOf(fill) === "grey";

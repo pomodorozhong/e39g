@@ -230,14 +230,32 @@ test("new and draft make a gantt board, and --view picks how it is drawn", async
   expect(err.join("\n")).toContain("--view is only for gantt boards.");
 });
 
-test("read says it can't read a gantt drawing yet, and leaves the board file alone", async () => {
+test("read reads a gantt drawing back, and refuses a loop without touching the board file", async () => {
   const board = join(dir, "plan.json");
+  const drawing = join(dir, "plan.excalidraw");
   await main(["new", "gantt", board]);
   await main(["draft", board]);
   const before = await readFile(board, "utf8");
-  expect(await main(["read", join(dir, "plan.excalidraw")])).toBe(2);
-  expect(err.join("\n")).toContain("can't read back yet");
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain("No changes.");
   expect(await readFile(board, "utf8")).toBe(before);
+
+  const scene = JSON.parse(await readFile(drawing, "utf8"));
+  scene.elements.find((e: any) => e.id === "e39g:task-text:build").originalText = "Build it";
+  await writeFile(drawing, JSON.stringify(scene));
+  out = [];
+  expect(await main(["read", drawing])).toBe(0);
+  expect(out.join("\n")).toContain('- Changed the task "Drag a bar to say when it may start" to "Build it".');
+  const after = await readFile(board, "utf8");
+  expect(after).toContain('"text": "Build it"');
+
+  const arrow = scene.elements.find((e: any) => e.id === "e39g:blocks:decide:build");
+  scene.elements.push({ ...arrow, id: "back", startBinding: { elementId: "e39g:task:ship" }, endBinding: { elementId: "e39g:task:build" } });
+  await writeFile(drawing, JSON.stringify(scene));
+  expect(await main(["read", drawing])).toBe(1);
+  expect(err.join("\n")).toContain("The arrows now form a loop");
+  expect(await readFile(board, "utf8")).toBe(after);
 });
 
 test("schema prints each template's schema", async () => {
