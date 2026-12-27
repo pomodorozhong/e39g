@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "template": {
+      "type": "string",
+      "const": "gantt"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The board's title, shown above it."
+    },
+    "font": {
+      "description": "The font for all text: \"normal\" (Nunito, the default), \"hand-drawn\" (Excalifont) or \"code\" (Comic Shanns).",
+      "type": "string",
+      "enum": [
+        "normal",
+        "hand-drawn",
+        "code"
+      ]
+    },
+    "view": {
+      "description": "How to draw the plan: \"bars\" (the default), one row per task, or \"lanes\", one lane per owner.",
+      "type": "string",
+      "enum": [
+        "bars",
+        "lanes"
+      ]
+    },
+    "now": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$",
+      "description": "The time the plan is made for, as local time. Nothing unfinished is placed before it. Update it before drafting again."
+    },
+    "groups": {
+      "description": "Group fields, each a list of its values. The owner field lists who does the work.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The name shown for this value, such as on its lane."
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "calendar": {
+      "description": "When each owner works, by the owner's id. An owner left out works at any hour, one task at a time.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "every": {
+            "description": "The hours this worker works on every day, such as [[\"08:00\", \"24:00\"]]. Use it alone, without weekdays and weekends.",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "weekdays": {
+            "description": "The hours on Monday to Friday. Left out, none.",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "weekends": {
+            "description": "The hours on Saturday and Sunday. Left out, none.",
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\d\\d:\\d\\d$"
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "parallel": {
+            "description": "true when this worker's tasks can run side by side, such as unattended runs. Left out, one task at a time.",
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tasks": {
+      "default": [],
+      "description": "The tasks, in the order of their rows. When two tasks want the same hours, the earlier one gets them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "A stable id. e39g uses it to match this item on the drawing."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the task is, in a few words."
+          },
+          "groups": {
+            "description": "The task's value for each group field it belongs to, such as { \"owner\": \"you\" }. The owner is who does it; without one, it is placed as if someone were always free for it.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            }
+          },
+          "estimate": {
+            "type": "string",
+            "description": "How long it takes, as \"45m\", \"2h\" or \"1h30m\". For a task in progress, how much is left."
+          },
+          "status": {
+            "description": "\"done\", \"doing\" (in progress), or left out for not started. Blocked is worked out from the arrows, so it isn't a status.",
+            "type": "string",
+            "enum": [
+              "done",
+              "doing"
+            ]
+          },
+          "finished": {
+            "description": "When a done task was finished. Left out, it is drawn as ending now.",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$"
+          },
+          "kind": {
+            "description": "\"decision\" for a choice someone makes, or \"goal\" for what the plan is for. Both stand out on the drawing.",
+            "type": "string",
+            "enum": [
+              "decision",
+              "goal"
+            ]
+          },
+          "notBefore": {
+            "description": "The task starts no earlier than this. Dragging a bar sets it. Left out, the task starts as soon as it can.",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d$"
+          },
+          "split": {
+            "description": "true when the task can be done over several sittings. Left out, it is kept in one unless no stretch of its owner's hours is long enough.",
+            "type": "boolean"
+          },
+          "filler": {
+            "description": "true for work to do \"any time\": it is placed in the hours the other tasks leave free.",
+            "type": "boolean"
+          },
+          "blocks": {
+            "description": "The ids of the tasks that can't start until this one is done.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A stable id. e39g uses it to match this item on the drawing."
+            }
+          },
+          "data": {
+            "description": "Your own fields, such as an issue number. e39g keeps them on the task and never reads them.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "estimate"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "description": "Short words next to a task, or under the board.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The note's words."
+          },
+          "near": {
+            "description": "The id of the task the note sits next to. Left out, the note sits under the board.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "template",
+    "title",
+    "now"
+  ],
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/gantt.json",
+  "title": "e39g gantt board"
+}
