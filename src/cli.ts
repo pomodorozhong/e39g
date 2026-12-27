@@ -9,6 +9,9 @@ import { describeBoard, draftDependencies } from "./dependencies/draft.js";
 import { describeChange as describeDependenciesChange, readDependencies } from "./dependencies/read.js";
 import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard } from "./dependencies/schema.js";
 import { ExcalidrawCliError } from "./excalidraw/cli.js";
+import { formatGanttBoard, starterGanttBoard } from "./gantt/board-file.js";
+import { describeBoard as describeGanttBoard, draftGantt } from "./gantt/draft.js";
+import { ganttJsonSchema, parseGanttBoard, VIEWS, type GanttBoard, type GanttView } from "./gantt/schema.js";
 import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./impact-urgency/board-file.js";
 import { describeBoard as describeImpactUrgencyBoard, draftImpactUrgency } from "./impact-urgency/draft.js";
 import { describeChange as describeImpactUrgencyChange, readImpactUrgency } from "./impact-urgency/read.js";
@@ -23,11 +26,12 @@ import { readVersion } from "./version.js";
 const HELP = `e39g: excalidraw but made for agent assisted thinking
 
 Usage:
-  e39g new <kanban|dependencies|impact-urgency> <board.json> [--title <title>]
+  e39g new <kanban|dependencies|impact-urgency|gantt> <board.json> [--title <title>]
       Write a starter board file.
-  e39g draft <board.json> [-o <drawing.excalidraw>] [--force] [--lanes <field>]
+  e39g draft <board.json> [-o <drawing.excalidraw>] [--force] [--lanes <field>] [--view <bars|lanes>]
       Draw the board file as an Excalidraw drawing (next to it by default).
       For a dependencies board, --lanes picks the group field drawn as bands.
+      For a gantt board, --view picks one row per task or one lane per owner.
   e39g open <drawing.excalidraw> [--port <n>] [--no-browser]
       Edit the drawing in a local editor that saves back to the file.
   e39g render <drawing.excalidraw> [-o <picture>] [--svg] [--scale <n>] [--dark] [--chrome <path>]
@@ -36,7 +40,7 @@ Usage:
       List layout problems, such as words that don't fit or arrows through cards. Exits with 1 if any is an error.
   e39g read <drawing.excalidraw> [--board <board.json>] [--dry-run] [--json]
       Read the drawing back into its board file and list what changed.
-  e39g schema [kanban|dependencies|impact-urgency]
+  e39g schema [kanban|dependencies|impact-urgency|gantt]
       Print the JSON schema for a template's board files (kanban by default).
   e39g --version
       Print the version of e39g.
@@ -68,10 +72,10 @@ async function readJson(path: string): Promise<unknown> {
   }
 }
 
-const TEMPLATES = ["kanban", "dependencies", "impact-urgency"] as const;
+const TEMPLATES = ["kanban", "dependencies", "impact-urgency", "gantt"] as const;
 type Template = (typeof TEMPLATES)[number];
 
-type AnyBoard = KanbanBoard | DependenciesBoard | ImpactUrgencyBoard;
+type AnyBoard = KanbanBoard | DependenciesBoard | ImpactUrgencyBoard | GanttBoard;
 
 /** The board file a drawing is read against, if there is one. It must be of the drawing's template. */
 async function loadPrevious<T extends Template>(boardFile: string, drawing: string, template: T): Promise<Extract<AnyBoard, { template: T }> | undefined> {
@@ -88,12 +92,16 @@ async function loadAnyBoard(path: string): Promise<AnyBoard> {
     const template = (value as { template?: unknown } | null)?.template;
     if (template === "dependencies") return parseDependenciesBoard(value);
     if (template === "impact-urgency") return parseImpactUrgencyBoard(value);
+    if (template === "gantt") return parseGanttBoard(value);
     return parseKanbanBoard(value);
   } catch (err) {
     if (err instanceof BoardFileError) throw new BoardFileError(`${path}: ${err.message}`);
     throw err;
   }
 }
+
+/** The time on this computer's clock, in the minutes gantt boards count in. */
+const localNow = () => Math.floor(Date.now() / 60_000) - new Date().getTimezoneOffset();
 
 async function cmdNew(args: string[]) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { title: { type: "string" }, force: { type: "boolean" } } });
@@ -105,6 +113,7 @@ async function cmdNew(args: string[]) {
     kanban: () => formatKanbanBoard(starterKanbanBoard(values.title)),
     dependencies: () => formatDependenciesBoard(starterDependenciesBoard(values.title)),
     "impact-urgency": () => formatImpactUrgencyBoard(starterImpactUrgencyBoard(values.title)),
+    gantt: () => formatGanttBoard(starterGanttBoard(values.title, localNow())),
   };
   await writeFile(file, starters[template as Template]());
   console.log(`Wrote ${file}. Next: e39g draft ${file}`);
@@ -114,22 +123,32 @@ async function cmdDraft(args: string[]) {
   const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
-    options: { out: { type: "string", short: "o" }, force: { type: "boolean" }, lanes: { type: "string" } },
+    options: { out: { type: "string", short: "o" }, force: { type: "boolean" }, lanes: { type: "string" }, view: { type: "string" } },
   });
   const [file] = positionals;
   if (!file) throw new UsageError("Name the board file: e39g draft <board.json>");
   const board = await loadAnyBoard(file);
   if (values.lanes !== undefined && board.template !== "dependencies") throw new UsageError("--lanes is only for dependencies boards.");
+  if (values.view !== undefined && board.template !== "gantt") throw new UsageError("--view is only for gantt boards.");
+  if (values.view !== undefined && !VIEWS.includes(values.view as GanttView)) throw new UsageError(`--view must be ${VIEWS.join(" or ")}, not "${values.view}".`);
   if (board.template === "dependencies" && values.lanes !== undefined && !Object.hasOwn(board.groups ?? {}, values.lanes))
     throw new UsageError(`--lanes: ${file} has no group field called "${values.lanes}". It has: ${Object.keys(board.groups ?? {}).join(", ") || "none"}.`);
   const out = values.out ?? sibling(file, ".excalidraw");
   if (!values.force && (await exists(out)))
     throw new UsageError(`${out} already exists and may hold edits. Run e39g read on it first, or pass --force to draw over it.`);
-  const drawing = board.template === "dependencies" ? draftDependencies(board, { lanes: values.lanes }) : board.template === "impact-urgency" ? draftImpactUrgency(board) : draftKanban(board);
+  const drawing =
+    board.template === "dependencies"
+      ? draftDependencies(board, { lanes: values.lanes })
+      : board.template === "impact-urgency"
+        ? draftImpactUrgency(board)
+        : board.template === "gantt"
+          ? draftGantt(board, { view: values.view as GanttView | undefined })
+          : draftKanban(board);
   await writeFile(out, `${JSON.stringify(drawing, null, 2)}\n`);
   console.log(`Wrote ${out}. Next: e39g open ${out}`);
   if (board.template === "dependencies") console.log(describeBoard(board).join("\n"));
   if (board.template === "impact-urgency") console.log(describeImpactUrgencyBoard(board).join("\n"));
+  if (board.template === "gantt") console.log(describeGanttBoard(board).join("\n"));
 }
 
 async function cmdRead(args: string[]) {
@@ -144,6 +163,7 @@ async function cmdRead(args: string[]) {
   const template = templateOf(scene);
   if (template === "dependencies") return readDependenciesDrawing(file, scene, values);
   if (template === "impact-urgency") return readImpactUrgencyDrawing(file, scene, values);
+  if (template === "gantt") throw new UsageError(`${file} is a gantt drawing, which e39g can't read back yet.`);
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = await loadPrevious(boardFile, file, "kanban");
   const result = readKanban(scene, previous);
@@ -224,6 +244,7 @@ function templateOf(scene: unknown): string | undefined {
   const title = tags.find((t) => t.kind === "title");
   if (title) return title.template;
   if (tags.some((t) => t.kind === "middle" || t.kind === "axis" || t.kind === "zone")) return "impact-urgency";
+  if (tags.some((t) => t.kind === "timeline")) return "gantt";
   // Kanban's columns are tagged too, but only a dependencies board's say how long their tasks wait.
   if (tags.some((t) => t.kind === "column" && t.wait !== undefined)) return "dependencies";
   return undefined;
@@ -338,7 +359,7 @@ export async function main(argv: string[]): Promise<number> {
       case "schema": {
         const [template = "kanban"] = rest;
         if (!TEMPLATES.includes(template as Template)) throw new UsageError(`Unknown template "${template}". Pick one of ${TEMPLATES.join(", ")}.`);
-        console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : template === "impact-urgency" ? impactUrgencyJsonSchema() : kanbanJsonSchema(), null, 2));
+        console.log(JSON.stringify(template === "dependencies" ? dependenciesJsonSchema() : template === "impact-urgency" ? impactUrgencyJsonSchema() : template === "gantt" ? ganttJsonSchema() : kanbanJsonSchema(), null, 2));
         break;
       }
       case "--version":
