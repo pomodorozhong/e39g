@@ -1,6 +1,6 @@
 ---
 name: drafting-excalidraw-boards
-description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board, a weekly plan, what blocks what in a plan, or what to do first by impact and urgency, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
+description: Draft a board as an Excalidraw drawing with the e39g CLI, let the user rearrange it by hand, then read their edits back as structured changes. Use when the user wants to sort, plan, or reorganize items visually, such as a kanban board, a weekly plan, what blocks what in a plan, when a plan's tasks happen and who does them (a Gantt chart or timeline), or what to do first by impact and urgency, and correct an agent's draft by dragging things around, or when they mention e39g or ask what they changed on an e39g board. Not for drawings made only to look at, and not for editing an .excalidraw file's JSON by hand.
 ---
 
 # Draft an Excalidraw board with e39g
@@ -12,7 +12,7 @@ e39g keeps two files side by side:
 
 ## Requirements
 
-Node.js 22 or later, and the e39g CLI: this skill needs e39g 0.4.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
+Node.js 22 or later, and the e39g CLI: this skill needs e39g 0.5.0 or later. This skill ships inside the e39g repository, so the CLI is usually right next to it. Before step 1, find it:
 
 1. Run `realpath "<this skill's folder>/../.."`. The skill folder is often a link, and `realpath` follows it to the e39g checkout it came from. If that folder has a `package.json` whose `name` is `e39g`, it's the checkout:
    - If it has `dist/bin.js`, run e39g as `node <checkout>/dist/bin.js` everywhere this skill says `e39g`.
@@ -37,6 +37,7 @@ Pick the template:
 - **`kanban`**: cards in columns and lanes, such as a week plan or a backlog. The column a card sits in is the information.
 - **`dependencies`**: tasks and what blocks what, to untangle a plan's order. The arrows are the information, and e39g lays the board out from them. See [Dependencies boards](#dependencies-boards) below.
 - **`impact-urgency`**: tasks placed by how much they matter and how soon they must happen, to decide what comes first. Where a dot sits is the information. See [Impact and urgency boards](#impact-and-urgency-boards) below.
+- **`gantt`**: tasks with estimates, owners and arrows, to see when a plan finishes and who runs out of hours. Use `dependencies` instead while the question is only what blocks what. See [Gantt boards](#gantt-boards) below.
 
 Start from `e39g new <template> <name>.json`, or write the file directly. `e39g schema <template>` prints the full format; the short version for kanban:
 
@@ -113,6 +114,39 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
 - `stop.after` is how many tasks there is room for. Leave `stop` out if the user hasn't said, or set a guess and say it's one. `stop.label` changes the words from "This week stops here".
 - Keep it to about 20 tasks. With more, words overlap where tasks share a spot.
 
+### Gantt boards
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/gantt.json",
+  "template": "gantt",
+  "title": "Open the bakery",
+  "view": "bars",
+  "now": "2026-12-18T19:00",
+  "groups": { "owner": [{ "id": "you", "label": "You" }, { "id": "agent", "label": "Agents" }, { "id": "run", "label": "Runs on its own" }] },
+  "calendar": {
+    "you": { "weekdays": [["19:00", "22:00"]], "weekends": [["10:00", "18:00"]] },
+    "agent": { "every": [["08:00", "24:00"]] },
+    "run": { "every": [["00:00", "24:00"]], "parallel": true }
+  },
+  "tasks": [
+    { "id": "menu", "groups": { "owner": "you" }, "text": "Write the menu", "estimate": "45m", "blocks": ["print"] },
+    { "id": "print", "groups": { "owner": "agent" }, "text": "Print the menu", "estimate": "1h30m", "blocks": ["pick"] },
+    { "id": "pick", "groups": { "owner": "you" }, "text": "Pick the paper", "estimate": "10m", "kind": "decision", "blocks": ["open"] },
+    { "id": "open", "groups": { "owner": "you" }, "text": "Open the doors", "estimate": "30m", "kind": "goal" }
+  ]
+}
+```
+
+- Never work out or store start dates. e39g places every task from `now`, the estimates, the arrows and each owner's hours. To hold a task back, set `notBefore`; the user's drags set it too.
+- Set `now` to the current local time, and update it before every new draft, along with `status`. For a task in progress, `estimate` is what's left.
+- Ask the user for their hours in a week if you don't know them: they decide the dates more than the estimates do. `calendar` repeats every week and has no days off. Leave an owner out of it only if they can work at any hour. Without `"parallel": true`, an owner does one task at a time.
+- Tasks take their owner's hours in file order, so put the most important first. `"filler": true` marks work for any free hour, and `"split": true` allows several sittings.
+- `kind` is `"decision"` for a choice the user makes, or `"goal"` for what the plan is for. Mark one goal, so e39g can say when it's reached.
+- `status` and `blocks` work as in dependencies boards.
+- `view` is `"bars"`, a row per task, best for following what waits on what, or `"lanes"`, a lane per owner, best for seeing whose hours are short. `e39g draft --view lanes` draws the other one for one draft. Switching throws away edits that weren't read, so read first.
+- `e39g draft` prints when the plan finishes and what can start now. Tell the user both.
+
 ## 2. Draft the drawing and hand it over
 
 1. Run `e39g draft <name>.json`. It writes `<name>.excalidraw` next to it, and refuses to draw over an existing drawing because the user may have edited it. If one exists, run step 3 on it first. Use `--force` only when the user says to throw their edits away.
@@ -140,6 +174,15 @@ Start from `e39g new <template> <name>.json`, or write the file directly. `e39g 
    - Edit the words beside a dot, at the ends of the axes, or on the stop line.
    - Type loose text next to a dot to leave a note on it.
    - The numbers and the list don't change while they drag. They're drawn again on the next draft.
+
+   For a gantt board:
+   - Drag a bar right to say it can't start earlier than there; delete its blue dot to undo that. Resize a bar to change its estimate. If the bar is in a group, double-click it first to resize it alone.
+   - Draw an arrow from one task to another, snapping both ends on, to add a blocker; delete an arrow to remove one.
+   - In lanes, drag a bar into another lane to change who does it.
+   - Fill a bar grey to mark it done. Delete the green dot on a bar's corner to mark it no longer in progress, or copy one onto another bar to mark that one in progress.
+   - Edit a task's words; draw a box and type in it to add a task; delete a bar to remove one.
+   - Type loose text next to a task to leave a note on it.
+   - The other bars don't move while they drag. They're placed again on the next draft.
 5. Wait until they say they're done.
 
 ## 3. Read the edits back
@@ -148,6 +191,7 @@ Run `e39g read <name>.excalidraw`. It compares the drawing with the board file, 
 
 - For a dependencies board, `read` also prints "What this means": tasks that can start now and couldn't before, tasks now blocked, and split groups. It warns about a red or green that disagrees with the arrows (the colour isn't stored) and about cards dragged sideways. If the new arrows form a loop, it names the tasks and leaves the board file alone: ask the user which arrow to delete.
 - For an impact and urgency board, `read` also prints the new order and which tasks crossed the stop line. Tell the user both, since the drawing still shows the old numbers, and offer to draft it again.
+- For a gantt board, `read` also prints when the plan now finishes, what can start now, and what became blocked. It warns when a dropped task will really start later than where it was dropped, or can't start earlier. If they wanted it earlier, move it up in the board file, since earlier tasks get their owner's hours first, or ask what should give way. A loop is refused, as for dependencies. The drawing still shows the old times, so offer to draft it again. Don't change tasks or arrows in the board file between a draft and the read: the drawing wins, so the read would undo them.
 - Treat the change list as what the user did. Notes next to a card are often their reason: read them with the changes.
 - Read every warning. A warning means e39g had to guess, such as a card dropped between two columns or an arrow with a loose end. Ask the user about each guess that matters before acting on it.
 - Cards the user added get ids made from their words plus a code from their shape, such as `buy-milk-x7k2q9`, and keep those ids if the user rewords them later. Don't rename these ids in the board file: the code is how `e39g read` finds the card again. They have no `data`: fill it in the board file if your workflow needs it, and e39g keeps it from then on.

@@ -11,6 +11,7 @@ import { dependenciesJsonSchema, parseDependenciesBoard, type DependenciesBoard 
 import { ExcalidrawCliError } from "./excalidraw/cli.js";
 import { formatGanttBoard, starterGanttBoard } from "./gantt/board-file.js";
 import { describeBoard as describeGanttBoard, draftGantt } from "./gantt/draft.js";
+import { describeChange as describeGanttChange, readGantt } from "./gantt/read.js";
 import { ganttJsonSchema, parseGanttBoard, VIEWS, type GanttBoard, type GanttView } from "./gantt/schema.js";
 import { formatImpactUrgencyBoard, starterImpactUrgencyBoard } from "./impact-urgency/board-file.js";
 import { describeBoard as describeImpactUrgencyBoard, draftImpactUrgency } from "./impact-urgency/draft.js";
@@ -163,7 +164,7 @@ async function cmdRead(args: string[]) {
   const template = templateOf(scene);
   if (template === "dependencies") return readDependenciesDrawing(file, scene, values);
   if (template === "impact-urgency") return readImpactUrgencyDrawing(file, scene, values);
-  if (template === "gantt") throw new UsageError(`${file} is a gantt drawing, which e39g can't read back yet.`);
+  if (template === "gantt") return readGanttDrawing(file, scene, values);
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = await loadPrevious(boardFile, file, "kanban");
   const result = readKanban(scene, previous);
@@ -193,11 +194,7 @@ async function readDependenciesDrawing(file: string, scene: unknown, values: { b
   const boardFile = values.board ?? sibling(file, ".json");
   const previous = await loadPrevious(boardFile, file, "dependencies");
   const result = readDependencies(scene, previous);
-  if (result.loop) {
-    const loop = [...result.loop, result.loop[0]].map((t) => `"${t}"`).join(" → ");
-    if (values.json) console.log(JSON.stringify({ boardFile, written: false, ...result }, null, 2));
-    throw new BoardFileError(`The arrows now form a loop, so none of these tasks could ever start: ${loop}. Delete one of those arrows and read again. ${boardFile} was not changed.`);
-  }
+  refuseLoop(boardFile, result, values.json);
   const board = parseDependenciesBoard(result.board);
   const write = !values["dry-run"];
   if (write) await writeFile(boardFile, formatDependenciesBoard(board));
@@ -206,6 +203,29 @@ async function readDependenciesDrawing(file: string, scene: unknown, values: { b
     return;
   }
   printReport(boardFile, write, result.changes?.map((c) => describeDependenciesChange(c, board, previous)), result);
+}
+
+async function readGanttDrawing(file: string, scene: unknown, values: { board?: string; "dry-run"?: boolean; json?: boolean }) {
+  const boardFile = values.board ?? sibling(file, ".json");
+  const previous = await loadPrevious(boardFile, file, "gantt");
+  const result = readGantt(scene, previous);
+  refuseLoop(boardFile, result, values.json);
+  const board = parseGanttBoard(result.board);
+  const write = !values["dry-run"];
+  if (write) await writeFile(boardFile, formatGanttBoard(board));
+  if (values.json) {
+    console.log(JSON.stringify({ boardFile, written: write, ...result, board }, null, 2));
+    return;
+  }
+  printReport(boardFile, write, result.changes?.map((c) => describeGanttChange(c, board, previous)), result);
+}
+
+/** Stop before writing a board file whose arrows form a loop, naming the tasks in it. */
+function refuseLoop(boardFile: string, result: { loop: string[] | null }, json: boolean | undefined) {
+  if (!result.loop) return;
+  const loop = [...result.loop, result.loop[0]].map((t) => `"${t}"`).join(" → ");
+  if (json) console.log(JSON.stringify({ boardFile, written: false, ...result }, null, 2));
+  throw new BoardFileError(`The arrows now form a loop, so none of these tasks could ever start: ${loop}. Delete one of those arrows and read again. ${boardFile} was not changed.`);
 }
 
 async function readImpactUrgencyDrawing(file: string, scene: unknown, values: { board?: string; "dry-run"?: boolean; json?: boolean }) {

@@ -1,6 +1,6 @@
 import type { ExElement, ExScene } from "../excalidraw/elements.js";
 import { addedId } from "../kanban/ids.js";
-import { cardColorOf } from "../kanban/palette.js";
+import { cardColorOf, isGreyFill } from "../kanban/palette.js";
 import { columnOf, elementIds, fieldName, FILLS, LAYOUT, SPLIT_EXEMPT, type DependenciesE39gData, type DrawnTask } from "./draft.js";
 import { findLoop, Graph } from "./graph.js";
 import { BoardFileError, MAX_TAG_LENGTH, type DependenciesBoard, type DependenciesNote, type DependenciesTask, type TaskStatus } from "./schema.js";
@@ -50,8 +50,6 @@ function boxDistance(a: ExElement, b: ExElement): number {
   return Math.hypot(dx, dy);
 }
 
-/** A grey fill means done. No fill, or one that isn't a colour, doesn't: a box drawn see-through is still a task to do. */
-const isGreyFill = (fill: unknown) => /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(fill ?? "")) && cardColorOf(String(fill).toLowerCase()) === "grey";
 const colorName = (fill: unknown) => (isGreyFill(fill) ? "grey" : cardColorOf(String(fill ?? "").toLowerCase()));
 /** How far outside a card the centre of an in-progress dot may be and still count as on it. */
 const DOT_REACH = 14;
