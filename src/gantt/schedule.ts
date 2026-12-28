@@ -55,7 +55,8 @@ const FORTNIGHT = 14 * DAY;
 /** The first stretches from `from` on that hold `length` minutes of work, inside the owner's free hours. */
 function place(worker: WorkerHours | undefined, busy: Stretch[], from: number, length: number, split: boolean): Stretch[] {
   // No single stretch of the owner's hours may be long enough: then the work is split after all.
-  const longest = Math.max(0, ...workingHours(worker, from, from + FORTNIGHT).map(([a, b]) => b - a));
+  // Hours repeat every week, so a stretch that fills two weeks never ends.
+  const longest = Math.max(0, ...workingHours(worker, from, from + FORTNIGHT).map(([a, b]) => (b - a === FORTNIGHT ? Infinity : b - a)));
   const whole = !split && length <= longest;
   // Every owner works some hours each week, so looking further ahead always finds room.
   for (let ahead = FORTNIGHT; ; ahead *= 2) {

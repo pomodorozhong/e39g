@@ -57,6 +57,11 @@ describe("schedule", () => {
     expect(times(plan({}, ...two)).t1).toEqual(["Fri 18 Dec 20:00 to Fri 18 Dec 21:00"]);
   });
 
+  test("keeps a task of more than two weeks whole for an owner who works at any hour", () => {
+    const board = plan({}, { estimate: "24h", notBefore: "2026-12-20T00:00" }, { estimate: "337h" });
+    expect(schedule(board).get("t1")!.sittings).toHaveLength(1);
+  });
+
   test("keeps a task whole when some stretch of hours is long enough, and splits it when none is", () => {
     const evenings = { weekdays: [["19:00", "21:00"]], weekends: [["10:00", "14:00"]] };
     expect(times(plan(evenings, { estimate: "3h" })).t0).toEqual(["Sat 19 Dec 10:00 to Sat 19 Dec 13:00"]);
