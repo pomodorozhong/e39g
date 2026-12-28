@@ -6,7 +6,7 @@ A CLI that drafts Excalidraw boards from a JSON board file, serves a local edito
 
 - `src/cli.ts` and `src/bin.ts`: the `e39g` command.
 - `src/dependencies/`: the dependencies template (what blocks what), laid out in the same parts as kanban plus `graph.ts`, the pure graph work. Its design is in `docs/templates/dependencies.md`.
-- `src/gantt/`: the gantt template (when things happen): `schema.ts` and `board-file.ts` as in kanban, `schedule.ts`, which works out every start and finish, and `time.ts`, the times it counts in. Its design is in `docs/templates/gantt.md`.
+- `src/gantt/`: the gantt template (when things happen): `schema.ts` and `board-file.ts` as in kanban, `schedule.ts`, which works out every start and finish, `time.ts`, the times it counts in, `draft.ts`, which draws both views, `axis.ts`, the time line, and `route.ts`, which finds arrows a way around the bars. Its design is in `docs/templates/gantt.md`.
 - `src/impact-urgency/`: the impact and urgency template (what comes first), laid out in the same parts as kanban plus `order.ts`, the order and the zones, and `groups.ts`, the colour groups. Its design is in `docs/templates/impact-urgency.md`.
 - `src/kanban/`: the kanban template: `schema.ts` (the board file format, in zod), `board-file.ts` (writing it), `draft.ts` (board file to drawing), `read.ts` (drawing back to board file, and the list of changes), `ids.ts` (ids for cards and columns a person added) and `palette.ts` (reading a fill as a card colour). The other templates use `ids.ts` and `palette.ts` too.
 - `src/excalidraw/elements.ts`: builders for the Excalidraw elements e39g writes.

@@ -212,6 +212,34 @@ test.each(["kanban", "dependencies", "impact-urgency"])("read still knows a %s d
   expect(await readFile(other, "utf8")).toBe(before);
 });
 
+test("new and draft make a gantt board, and --view picks how it is drawn", async () => {
+  const board = join(dir, "plan.json");
+  const viewDrawn = async () => JSON.parse(await readFile(join(dir, "plan.excalidraw"), "utf8")).elements.find((e: any) => e.id === "e39g:title").customData.e39g.view;
+  expect(await main(["new", "gantt", board, "--title", "Test plan"])).toBe(0);
+  out = [];
+  expect(await main(["draft", board])).toBe(0);
+  expect(out.join("\n")).toContain("Goal: Run e39g read to see your changes, ");
+  expect(await viewDrawn()).toBe("bars");
+  expect(await main(["draft", board, "--view", "lanes", "--force"])).toBe(0);
+  expect(await viewDrawn()).toBe("lanes");
+  expect(await main(["draft", board, "--view", "pie", "--force"])).toBe(2);
+  expect(err.join("\n")).toContain('--view must be bars or lanes, not "pie".');
+  const kanban = join(dir, "week.json");
+  await main(["new", "kanban", kanban]);
+  expect(await main(["draft", kanban, "--view", "lanes"])).toBe(2);
+  expect(err.join("\n")).toContain("--view is only for gantt boards.");
+});
+
+test("read says it can't read a gantt drawing yet, and leaves the board file alone", async () => {
+  const board = join(dir, "plan.json");
+  await main(["new", "gantt", board]);
+  await main(["draft", board]);
+  const before = await readFile(board, "utf8");
+  expect(await main(["read", join(dir, "plan.excalidraw")])).toBe(2);
+  expect(err.join("\n")).toContain("can't read back yet");
+  expect(await readFile(board, "utf8")).toBe(before);
+});
+
 test("schema prints each template's schema", async () => {
   out = [];
   expect(await main(["schema", "dependencies"])).toBe(0);
@@ -219,7 +247,10 @@ test("schema prints each template's schema", async () => {
   out = [];
   expect(await main(["schema", "impact-urgency"])).toBe(0);
   expect(JSON.parse(out.join("\n")).title).toBe("e39g impact-urgency board");
-  expect(await main(["schema", "gantt"])).toBe(2);
+  out = [];
+  expect(await main(["schema", "gantt"])).toBe(0);
+  expect(JSON.parse(out.join("\n")).title).toBe("e39g gantt board");
+  expect(await main(["schema", "nope"])).toBe(2);
 });
 
 test("--version prints the version in package.json", async () => {

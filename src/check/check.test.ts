@@ -2,6 +2,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { main } from "../cli.js";
 import { runExcalidraw } from "../excalidraw/cli.js";
+import { draftGantt } from "../gantt/draft.js";
+import { sampleBoard as sampleGantt } from "../gantt/fixtures.js";
 import { draftKanban, elementIds } from "../kanban/draft.js";
 import { hasBrowser, sampleDrawing } from "../render/fixtures.js";
 import { relevantIssues, type LayoutIssue } from "./check.js";
@@ -62,6 +64,27 @@ test("leaves out only arrows, and their labels, that aren't in a frame", () => {
   const issue = (type: string, ...elementIds: string[]): LayoutIssue => ({ type, severity: "error", elementIds, message: "" });
   const kept = [issue("not_in_frame", "card", "column"), issue("arrow_through_shape", "arrow", "card")];
   expect(relevantIssues([issue("not_in_frame", "arrow", "column"), issue("not_in_frame", "label"), ...kept], scene)).toEqual(kept);
+});
+
+test.skipIf(!canCheck)("finds only crossing arrows on a drafted gantt board, not its hour lines or the turns its arrows need", slow, async () => {
+  const { file } = await sampleDrawing();
+  for (const view of ["bars", "lanes"] as const) {
+    await writeFile(file, JSON.stringify(draftGantt(sampleGantt(), { view })));
+    out = [];
+    expect(await main(["check", file, "--json"])).toBe(0);
+    const { issues } = JSON.parse(out.join("\n")) as { issues: LayoutIssue[] };
+    expect(issues.filter((i) => i.type !== "arrow_crossing")).toEqual([]);
+  }
+});
+
+test("still minds lines through words and arrows that turn back on other boards", () => {
+  const elements = [{ id: "line", type: "line", customData: { e39g: { kind: "grid" } } }, { id: "arrow", type: "arrow", customData: { e39g: { kind: "blocks" } } }];
+  const issues: LayoutIssue[] = [
+    { type: "line_through_text", severity: "warning", elementIds: ["line", "words"], message: "" },
+    { type: "arrow_detour", severity: "warning", elementIds: ["arrow"], message: "" },
+  ];
+  expect(relevantIssues(issues, { elements })).toEqual(issues);
+  expect(relevantIssues(issues, { elements: [...elements, { id: "t", type: "line", customData: { e39g: { kind: "timeline" } } }] })).toEqual([]);
 });
 
 test("tells a failed check apart from a drawing with problems", slow, async () => {
