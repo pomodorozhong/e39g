@@ -17,8 +17,8 @@ import {
 import { buildAxis, xAt, type Axis, type Knot } from "./axis.js";
 import { LEAD, Router, type Box, type Exit } from "./route.js";
 import { finishOf, schedule, workingHours, type Placed } from "./schedule.js";
-import { DEFAULT_VIEW, OWNER, ownerOf, type GanttBoard, type GanttTask, type GanttView } from "./schema.js";
-import { clock, DAY, dayLabel, dayOf, formatEstimate, HOUR, isWeekend, parseEstimate, parseTime, when } from "./time.js";
+import { BoardFileError, DEFAULT_VIEW, OWNER, ownerOf, type GanttBoard, type GanttTask, type GanttView } from "./schema.js";
+import { clock, DAY, dayLabel, dayOf, formatEstimate, formatTime, HOUR, isWeekend, parseEstimate, parseTime, when } from "./time.js";
 
 export const LAYOUT = {
   barHeight: 24,
@@ -116,6 +116,8 @@ export interface DrawnTask {
   readiness: Readiness;
   /** The tasks this one has an arrow to. */
   blocks?: string[];
+  /** The tasks it blocks without an arrow, because others imply it or one of the two is done. */
+  leftOff?: string[];
 }
 
 const tag = (data: GanttE39gData) => ({ e39g: data });
@@ -148,6 +150,16 @@ interface Chart {
   boxes: Box[];
 }
 
+/** The longest plan worth drawing by the hour. A mistyped year would otherwise give a drawing too big to open. */
+const LONGEST = 366 * DAY;
+
+function refuseTooLong(board: GanttBoard, placed: Map<string, Placed>, now: number) {
+  const late = board.tasks.find((t) => placed.get(t.id)!.end - now > LONGEST);
+  if (!late) return;
+  const { end } = placed.get(late.id)!;
+  throw new BoardFileError(`"${late.text}" would end ${dayLabel(dayOf(end))} ${formatTime(end).slice(0, 4)}, more than a year after the board's now, which is too long to draw by the hour. Check its notBefore and estimate, and those of the tasks before it.`);
+}
+
 class Drawing {
   readonly L = LAYOUT;
   readonly font: FontName;
@@ -171,6 +183,7 @@ class Drawing {
     this.font = board.font ?? DEFAULT_FONT;
     this.now = parseTime(board.now)!;
     this.placed = schedule(board);
+    refuseTooLong(board, this.placed, this.now);
     this.axis = buildAxis(board, this.placed);
     this.graph = new Graph(board.tasks);
     this.right = this.axis.knots.at(-1)![1];
@@ -307,6 +320,7 @@ class Drawing {
     const origin = diamond ? width / 2 : 0;
     const top = diamond ? y - (L.diamond - L.barHeight) / 2 : y;
     const out = this.arrowsOut.get(task.id);
+    const leftOff = (task.blocks ?? []).filter((to) => !out?.includes(to));
     const drawn: DrawnTask = {
       x: start - origin,
       y: top,
@@ -317,6 +331,7 @@ class Drawing {
       ...(task.notBefore && st !== "done" ? { notBefore: task.notBefore } : {}),
       readiness: st,
       ...(out ? { blocks: out } : {}),
+      ...(leftOff.length ? { leftOff } : {}),
     };
     const first = rectangle(elementIds.task(task.id), drawn.x, top, width, height, { fill, stroke: task.kind ? INK : "transparent", customData: tag({ kind: "task", id: task.id, task: kept, drawn }) });
     first.strokeWidth = 1;

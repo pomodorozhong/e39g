@@ -41,9 +41,10 @@ This is a simple rule, not the best possible plan: moving a task up in the file 
 Both share the rest:
 
 - **Time line:** hours that nobody short of time works and in which nothing happens are drawn narrower, so evenings and weekends get the room. "Short of time" is the owner with the fewest hours a week. An hour is 16 to 60 wide, depending on how long the plan is. The line starts at the day before `now` at the earliest, so a task finished long ago sits at its left edge.
+- **At most a year** after `now`: a longer plan is refused, since it is nearly always a mistyped date and would be too big to open.
 - **Colours** are the dependencies template's: green can start now, red waits on something, faded grey is done. The goal is black. Colour is status in both views, since the lanes already show who.
 - **Marks:** a green dot on a bar's top-right corner means in progress, and a blue dot on its top-left corner is a pin. Each sitting of a split task is a bar of its own, grouped with the first, so they move together.
-- **Arrows** go from a task's last sitting into the next task's left side. Bars can have any width and place, so arrows are routed around them one at a time (`route.ts`), shortest first, by the cheapest way: passing through a task or along another arrow costs most, then crossings, then turns, then length. On a crowded board some arrows still run close together. Arrows out of done tasks and implied arrows are left off, as in dependencies.
+- **Arrows** go from a task's last sitting into the next task's left side. Bars can have any width and place, so arrows are routed around them one at a time (`route.ts`), shortest first, by the cheapest way: passing through a task or along another arrow costs most, then crossings, then turns, then length. On a crowded board some arrows still run close together, and one with 100 tasks or more takes a few seconds. Arrows out of done tasks and implied arrows are left off, as in dependencies.
 - **`e39g check`** leaves out two things that are normal here: hour and day lines behind words, and an arrow that turns back because the next task starts the moment its blocker ends.
 
 ## How it was picked

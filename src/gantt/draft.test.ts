@@ -119,6 +119,25 @@ describe.each(VIEWS)("draftGantt, %s", (view) => {
     expect(has(scene, elementIds.blocks("menu", "open"))).toBe(false);
   });
 
+  test("notes the arrows it leaves off on their task, so they can be read back", () => {
+    const drawn = (id: string) => (card(id).customData!.e39g as { drawn: { blocks?: string[]; leftOff?: string[] } }).drawn;
+    expect(drawn("menu")).toMatchObject({ blocks: ["print", "dough"], leftOff: ["open"] });
+    expect(drawn("permit").leftOff).toEqual(["menu"]);
+    expect(drawn("dough").leftOff).toBeUndefined();
+  });
+
+  test("refuses a plan of more than a year, naming the task", () => {
+    expect(() => draftGantt(withTask("print", { notBefore: "2062-12-19T10:00" }), { view })).toThrow('"Print the menu" would end Tue 19 Dec 2062, more than a year after');
+  });
+
+  test("draws a crowded board in time", () => {
+    const owners = ["you", "agent", "oven"];
+    const board = sampleBoard();
+    const tasks = Array.from({ length: 60 }, (_, i) => ({ id: `t${i}`, text: `Task number ${i}`, groups: { owner: owners[i % 3] }, estimate: ["1h", "2h", "45m"][i % 3], blocks: [i % 5 < 4 && i < 58 ? `t${i + 1}` : "goal"] }));
+    const crowded = draftGantt(parseGanttBoard({ ...board, notes: [], tasks: [...tasks.slice(0, 59), { id: "goal", text: "Goal", kind: "goal", estimate: "15m" }] }), { view });
+    expect(crowded.elements.filter((e) => e.type === "arrow")).toHaveLength(59);
+  });
+
   test("draws a board with no tasks", () => {
     const empty = draftGantt(parseGanttBoard({ template: "gantt", title: "Empty", now: "2026-12-18T19:00" }), { view });
     expect(find(empty, elementIds.title).text).toBe("Empty");
