@@ -24,6 +24,8 @@ const LEAST_LEAD = 10;
 const CLEAR = 5;
 /** Two runs side by side closer than this look like one line. */
 const TOUCH = 8;
+/** More grid lines than this one way are thinned out. */
+const CROWDED = 300;
 const COST = { through: 4000, along: 900, cross: 40, bend: 30, short: 20 } as const;
 
 interface Run {
@@ -33,52 +35,77 @@ interface Run {
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.min(Math.max(a0, a1), Math.max(b0, b1)) - Math.max(Math.min(a0, a1), Math.min(b0, b1));
 
-/** What a straight run costs: its length, and much more for passing through a box or lying along another arrow. */
-function runCost(a: Point, b: Point, boxes: Box[], runs: Run[]): number {
-  const level = a[1] === b[1];
+type Span = [from: number, to: number];
+
+/** What a run along one line of the grid meets: boxes, arrows that lie along it, and arrows that cross it. */
+interface Line {
+  boxes: Span[];
+  along: Span[];
+  crossings: number[];
+}
+
+/** What there is on the line across the board at `at`, level or upright. */
+function lineAt(level: boolean, at: number, boxes: Box[], runs: Run[]): Line {
   const [along, across] = level ? ([0, 1] as const) : ([1, 0] as const);
-  let cost = Math.abs(b[along] - a[along]);
-  if (!cost) return 0;
+  const line: Line = { boxes: [], along: [], crossings: [] };
   for (const box of boxes) {
-    const [p, q] = [
-      [box.x, box.x + box.width],
-      [box.y, box.y + box.height],
-    ];
-    const [lengthwise, sideways] = level ? [p, q] : [q, p];
-    if (a[across] > sideways[0] - CLEAR && a[across] < sideways[1] + CLEAR && overlap(a[along], b[along], lengthwise[0] - CLEAR, lengthwise[1] + CLEAR) > 0) cost += COST.through;
+    const wide: Span = [box.x - CLEAR, box.x + box.width + CLEAR];
+    const high: Span = [box.y - CLEAR, box.y + box.height + CLEAR];
+    const [lengthwise, sideways] = level ? [wide, high] : [high, wide];
+    if (at > sideways[0] && at < sideways[1]) line.boxes.push(lengthwise);
   }
   for (const r of runs) {
     if ((r.a[1] === r.b[1]) === level) {
-      if (Math.abs(r.a[across] - a[across]) < TOUCH && overlap(a[along], b[along], r.a[along], r.b[along]) > 0) cost += COST.along;
-    } else if (overlap(a[along], b[along], r.a[along], r.a[along] + 0.01) >= 0 && overlap(r.a[across], r.b[across], a[across], a[across] + 0.01) >= 0) cost += COST.cross;
+      if (Math.abs(r.a[across] - at) < TOUCH) line.along.push([r.a[along], r.b[along]]);
+    } else if (overlap(r.a[across], r.b[across], at, at + 0.01) >= 0) line.crossings.push(r.a[along]);
   }
+  return line;
+}
+
+/** What a straight run along a line costs: its length, and much more for passing through a box or lying along another arrow. */
+function runCost(from: number, to: number, line: Line): number {
+  let cost = Math.abs(to - from);
+  if (!cost) return 0;
+  for (const [a, b] of line.boxes) if (overlap(from, to, a, b) > 0) cost += COST.through;
+  for (const [a, b] of line.along) if (overlap(from, to, a, b) > 0) cost += COST.along;
+  for (const at of line.crossings) if (overlap(from, to, at, at + 0.01) >= 0) cost += COST.cross;
   return cost;
 }
 
 /** The smallest-first queue the search takes its next step from. */
-class Queue<T> {
-  private items: { cost: number; value: T }[] = [];
-  push(cost: number, value: T) {
-    const items = this.items;
-    items.push({ cost, value });
-    for (let i = items.length - 1; i > 0; ) {
+class Queue {
+  private readonly costs: number[] = [];
+  private readonly values: number[] = [];
+  private swap(i: number, j: number) {
+    const { costs, values } = this;
+    const [cost, value] = [costs[i], values[i]];
+    costs[i] = costs[j];
+    values[i] = values[j];
+    costs[j] = cost;
+    values[j] = value;
+  }
+  push(cost: number, value: number) {
+    const { costs, values } = this;
+    costs.push(cost);
+    values.push(value);
+    for (let i = costs.length - 1; i > 0; ) {
       const up = (i - 1) >> 1;
-      if (items[up].cost <= items[i].cost) break;
-      [items[up], items[i]] = [items[i], items[up]];
+      if (costs[up] <= costs[i]) break;
+      this.swap(i, up);
       i = up;
     }
   }
-  pop(): { cost: number; value: T } | undefined {
-    const items = this.items;
-    const top = items[0];
-    const last = items.pop();
-    if (!top || !last || !items.length) return top;
-    items[0] = last;
+  pop(): number | undefined {
+    const { costs, values } = this;
+    if (!costs.length) return undefined;
+    this.swap(0, costs.length - 1);
+    costs.pop();
+    const top = values.pop();
     for (let i = 0; ; ) {
       let least = i;
-      for (const c of [2 * i + 1, 2 * i + 2]) if (c < items.length && items[c].cost < items[least].cost) least = c;
+      for (let c = 2 * i + 1; c <= 2 * i + 2; c++) if (c < costs.length && costs[c] < costs[least]) least = c;
       if (least === i) return top;
-      [items[least], items[i]] = [items[i], items[least]];
+      this.swap(i, least);
       i = least;
     }
   }
@@ -87,7 +114,15 @@ class Queue<T> {
 /** Draws arrows one after another, each keeping clear of the boxes and of the arrows before it. */
 export class Router {
   private readonly runs: Run[] = [];
+  /** The search's notes on each state, kept between arrows. Only those stamped with this arrow's round count. */
+  private notes = { best: new Float64Array(0), from: new Int32Array(0), stamp: new Int32Array(0), settled: new Int32Array(0) };
+  private round = 0;
   constructor(private readonly boxes: Box[]) {}
+
+  private room(states: number) {
+    if (this.notes.best.length < states) this.notes = { best: new Float64Array(states), from: new Int32Array(states), stamp: new Int32Array(states), settled: new Int32Array(states) };
+    return this.notes;
+  }
 
   /**
    * The cheapest way from one of the exits to `end`, which it enters from the left. Every turn is a right angle. There is always one, even if it has to pass through a box.
@@ -101,60 +136,74 @@ export class Router {
     const [y0, y1] = [Math.min(...places.map((p) => p[1])) - reach, Math.max(...places.map((p) => p[1])) + reach];
     const near = this.boxes.filter((b) => b.x < x1 && b.x + b.width > x0 && b.y < y1 && b.y + b.height > y0);
     const lanes = [CLEAR + 1, CLEAR + 9, CLEAR + 17];
-    const sorted = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
-    const xs = sorted([...places.map((p) => p[0]), end[0] - LEAD, ...near.flatMap((b) => lanes.flatMap((d) => [b.x - d, b.x + b.width + d]))].filter((x) => x >= x0 && x <= x1));
-    const ys = sorted([...places.map((p) => p[1]), ...near.flatMap((b) => lanes.flatMap((d) => [b.y - d, b.y + b.height + d]))].filter((y) => y >= y0 && y <= y1));
+    // The lines a run can follow: through the ends, and beside every box.
+    const grid = (ends: number[], beside: number[], from: number, to: number) => {
+      const all = [...new Set([...ends, ...beside.filter((v) => v >= from && v <= to)])].sort((a, b) => a - b);
+      if (all.length <= CROWDED) return all;
+      // On a crowded board the search would take too long, so of lines close together only one is kept.
+      const keep = new Set(ends);
+      let last = -Infinity;
+      return all.filter((v) => {
+        if (!keep.has(v) && v - last < TOUCH) return false;
+        last = v;
+        return true;
+      });
+    };
+    const xs = grid([...places.map((p) => p[0]), end[0] - LEAD], near.flatMap((b) => lanes.flatMap((d) => [b.x - d, b.x + b.width + d])), x0, x1);
+    const ys = grid(places.map((p) => p[1]), near.flatMap((b) => lanes.flatMap((d) => [b.y - d, b.y + b.height + d])), y0, y1);
 
     // Steps: right, down, left, up. A state is a crossing of the grid and the way the arrow got there.
     const steps = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
     const wayOf = (a: Point, b: Point) => (a[1] === b[1] ? (b[0] >= a[0] ? 0 : 2) : b[1] >= a[1] ? 1 : 3);
     const key = (ix: number, iy: number, way: number) => (iy * xs.length + ix) * 4 + way;
-    const best = new Map<number, { cost: number; from: number; exit: number }>();
-    const queue = new Queue<number>();
+    const { best, from, stamp, settled } = this.room(xs.length * ys.length * 4);
+    const round = ++this.round;
+    const costOf = (k: number) => (stamp[k] === round ? best[k] : Infinity);
+    const queue = new Queue();
+    // No way is shorter than straight there, so steps towards the end come first in the queue. The way found is still the cheapest.
+    const left = (ix: number, iy: number) => Math.abs(xs[ix] - goal[0]) + Math.abs(ys[iy] - goal[1]);
+    const reached = (cost: number, at: number, ahead: number, before: number) => {
+      if (cost >= costOf(at)) return;
+      stamp[at] = round;
+      best[at] = cost;
+      from[at] = before;
+      queue.push(cost + ahead, at);
+    };
+    // Where an arrow starts is marked with the exit it left by, below zero.
     exits.forEach((e, i) => {
-      const k = key(xs.indexOf(e.out[0]), ys.indexOf(e.out[1]), wayOf(e.at, e.out));
-      const cost = i * 0.1 + runCost(e.at, e.out, [], this.runs);
-      if (cost < (best.get(k)?.cost ?? Infinity)) {
-        best.set(k, { cost, from: -1, exit: i });
-        queue.push(cost, k);
-      }
+      const level = e.at[1] === e.out[1];
+      const cost = i * 0.1 + runCost(e.at[level ? 0 : 1], e.out[level ? 0 : 1], lineAt(level, e.at[level ? 1 : 0], [], this.runs));
+      const [ix, iy] = [xs.indexOf(e.out[0]), ys.indexOf(e.out[1])];
+      reached(cost, key(ix, iy, wayOf(e.at, e.out)), left(ix, iy), -1 - i);
     });
     const goalAt = key(xs.indexOf(goal[0]), ys.indexOf(goal[1]), 0);
-    let found = -1;
-    const edges = new Map<number, number>();
-    for (let next = queue.pop(); next; next = queue.pop()) {
-      const k = next.value;
-      const here = best.get(k)!;
-      if (next.cost > here.cost) continue;
-      if (k === goalAt) {
-        found = k;
-        break;
-      }
+    const rows: Line[] = [];
+    const columns: Line[] = [];
+    let k = queue.pop();
+    for (; k !== undefined && k !== goalAt; k = queue.pop()) {
+      if (settled[k] === round) continue;
+      settled[k] = round;
+      const here = best[k];
       const way = k % 4;
-      const [ix, iy] = [((k - way) / 4) % xs.length, Math.floor((k - way) / 4 / xs.length)];
-      steps.forEach(([dx, dy], to) => {
-        if (to === (way + 2) % 4) return;
-        const [jx, jy] = [ix + dx, iy + dy];
-        // At the goal, turning to run right costs a bend and leaves a short last run.
+      const node = (k - way) / 4;
+      const ix = node % xs.length;
+      const iy = (node - ix) / xs.length;
+      for (let to = 0; to < 4; to++) {
+        if (to === (way + 2) % 4) continue;
         const turn = to === way ? 0 : COST.bend;
-        const reached = (cost: number, at: number) => {
-          if (cost < (best.get(at)?.cost ?? Infinity)) {
-            best.set(at, { cost, from: k, exit: here.exit });
-            queue.push(cost, at);
-          }
-        };
-        if (to === 0 && xs[ix] === goal[0] && ys[iy] === goal[1]) reached(here.cost + turn + (way === 0 ? 0 : COST.short), goalAt);
-        if (jx < 0 || jy < 0 || jx >= xs.length || jy >= ys.length) return;
-        const edge = key(Math.min(ix, jx), Math.min(iy, jy), dx ? 0 : 1);
-        let cost = edges.get(edge);
-        if (cost === undefined) edges.set(edge, (cost = runCost([xs[ix], ys[iy]], [xs[jx], ys[jy]], near, this.runs)));
-        reached(here.cost + turn + cost, key(jx, jy, to));
-      });
+        // At the goal, turning to run right costs a bend and leaves a short last run.
+        if (to === 0 && xs[ix] === goal[0] && ys[iy] === goal[1]) reached(here + turn + (way === 0 ? 0 : COST.short), goalAt, 0, k);
+        const [jx, jy] = [ix + steps[to][0], iy + steps[to][1]];
+        if (jx < 0 || jy < 0 || jx >= xs.length || jy >= ys.length) continue;
+        const cost = steps[to][0] ? runCost(xs[ix], xs[jx], (rows[iy] ??= lineAt(true, ys[iy], near, this.runs))) : runCost(ys[iy], ys[jy], (columns[ix] ??= lineAt(false, xs[ix], near, this.runs)));
+        reached(here + turn + cost, key(jx, jy, to), left(jx, jy), k);
+      }
     }
 
     const back: Point[] = [end];
-    for (let k = found; k !== -1; k = best.get(k)!.from) back.push([xs[((k - (k % 4)) / 4) % xs.length], ys[Math.floor((k - (k % 4)) / 4 / xs.length)]]);
-    back.push(exits[best.get(found)!.exit].at);
+    let at = goalAt;
+    for (; at >= 0; at = from[at]) back.push([xs[((at - (at % 4)) / 4) % xs.length], ys[Math.floor((at - (at % 4)) / 4 / xs.length)]]);
+    back.push(exits[-1 - at].at);
     const points = straighten(back.reverse());
     points.slice(1).forEach((b, i) => this.runs.push({ a: points[i], b }));
     return points;
