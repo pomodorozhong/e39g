@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/pomodorozhong/e39g/main/schema/gantt.json",
+  "template": "gantt",
+  "title": "Pick the default subtitle model",
+  "now": "2026-12-18T19:00",
+  "groups": {
+    "owner": [
+      { "id": "you", "label": "You" },
+      { "id": "agent", "label": "Agents" },
+      { "id": "run", "label": "Runs on its own" }
+    ]
+  },
+  "calendar": {
+    "you": { "weekdays": [["19:00", "22:00"]], "weekends": [["10:00", "12:30"], ["14:00", "18:00"]] },
+    "agent": { "every": [["08:00", "24:00"]] },
+    "run": { "every": [["00:00", "24:00"]], "parallel": true }
+  },
+  "tasks": [
+    { "id": "pipeline", "groups": { "owner": "agent" }, "text": "Tidy the recording pipeline", "estimate": "55m", "status": "done", "finished": "2026-12-18T17:55", "blocks": ["build-set"] },
+    { "id": "listen-voices", "groups": { "owner": "you" }, "text": "Listen to the voice samples and note swaps", "estimate": "45m", "blocks": ["write-picks"] },
+    { "id": "post-result", "groups": { "owner": "you" }, "text": "Post the rebuild result?", "estimate": "5m", "kind": "decision" },
+    { "id": "write-picks", "groups": { "owner": "agent" }, "text": "Write the picks file", "estimate": "30m", "blocks": ["build-set"] },
+    { "id": "build-set", "groups": { "owner": "run" }, "text": "Build the 16 test recordings", "estimate": "1h30m", "blocks": ["listen-set"] },
+    { "id": "listen-set", "groups": { "owner": "you" }, "text": "Listen to the new recordings for mistakes", "estimate": "45m", "blocks": ["draft-backgrounds", "rerun"] },
+    { "id": "draft-backgrounds", "groups": { "owner": "agent" }, "text": "Draft the backgrounds page", "estimate": "30m", "blocks": ["approve-backgrounds"] },
+    { "id": "approve-backgrounds", "groups": { "owner": "you" }, "text": "Approve the backgrounds page", "estimate": "10m", "kind": "decision" },
+    { "id": "rerun", "groups": { "owner": "run" }, "text": "Rerun the transcripts and the 9 subtitle setups", "estimate": "2h", "blocks": ["grade"] },
+    { "id": "grade", "groups": { "owner": "agent" }, "text": "Grade the subtitles blind and write up the pick", "estimate": "3h", "blocks": ["spot-check"] },
+    { "id": "spot-check", "groups": { "owner": "you" }, "text": "Spot-check the grades that decide the pick", "estimate": "30m", "blocks": ["pick-model"] },
+    { "id": "pick-model", "groups": { "owner": "you" }, "text": "Pick the default model", "estimate": "15m", "kind": "decision", "blocks": ["pin-model"] },
+    { "id": "pin-model", "groups": { "owner": "agent" }, "text": "Pin the picked model", "estimate": "15m", "kind": "goal", "blocks": ["grade-notes"] },
+    { "id": "cache-fix", "groups": { "owner": "agent" }, "text": "Stop the cache cleanup deleting pinned models", "estimate": "1h", "filler": true },
+    { "id": "answer-keys", "groups": { "owner": "you" }, "text": "Write answer keys for the 6 long recordings", "estimate": "8h", "status": "doing", "split": true, "filler": true, "blocks": ["grade-notes"] },
+    { "id": "grade-notes", "groups": { "owner": "agent" }, "text": "Grade the notes", "estimate": "4h" }
+  ],
+  "notes": [
+    { "near": "build-set", "text": "Runs unattended" },
+    { "near": "rerun", "text": "Can run overnight" }
+  ]
+}
