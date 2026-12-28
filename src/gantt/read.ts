@@ -4,7 +4,7 @@ import { addedId, shapeCode } from "../kanban/ids.js";
 import { cardColorOf, isGreyFill } from "../kanban/palette.js";
 import { minuteAt, type Knot } from "./axis.js";
 import { elementIds, LAYOUT, type DrawnTask, type GanttE39gData, type KeptFields } from "./draft.js";
-import { finishOf, schedule, workingHours, type Stretch } from "./schedule.js";
+import { finishOf, schedule, workingHours } from "./schedule.js";
 import { BoardFileError, DEFAULT_VIEW, OWNER, ownerOf, type GanttBoard, type GanttNote, type GanttTask, type TaskStatus } from "./schema.js";
 import { formatEstimate, formatTime, HOUR, parseEstimate, parseTime, when } from "./time.js";
 
@@ -40,6 +40,9 @@ const SHAPES = new Set(["rectangle", "ellipse", "diamond"]);
 const NEW_DECISION = 15;
 /** Dropped places are rounded to this many minutes, since nobody drags to the minute. */
 const DRAG_STEP = 15;
+/** A drag this short is taken for a slip of the hand, and one this short while changing lanes too. */
+const SLIP = 6;
+const LANE_SLIP = 16;
 /** Resized bars are rounded to this many minutes. */
 const RESIZE_STEP = 5;
 /** How far outside a bar the centre of an in-progress dot may be and still count as on it. */
@@ -69,12 +72,11 @@ function boxDistance(a: ExElement, b: ExElement, upright = 1): number {
   return Math.hypot(dx, dy * upright);
 }
 
-/** The stretches of the time line that aren't quiet hours, and how wide an hour is there. */
-function busyHours(knots: Knot[]): { stretches: Stretch[]; pxPerHour: number } {
-  const parts = knots.slice(1).map(([to, x], i) => ({ from: knots[i][0], to, rate: ((x - knots[i][1]) * HOUR) / (to - knots[i][0]) }));
-  const pxPerHour = Math.max(...parts.map((p) => p.rate));
-  return { stretches: parts.filter((p) => p.rate > pxPerHour / 2).map((p) => [p.from, p.to]), pxPerHour };
-}
+/** How wide an hour is on the time line, outside the quiet hours. */
+const hourWidth = (knots: Knot[]) => Math.max(...knots.slice(1).map(([to, x], i) => ((x - knots[i][1]) * HOUR) / (to - knots[i][0])));
+
+/** The task an earlier read made of a shape the person added, if there is one. */
+const addedBefore = (previous: GanttBoard | undefined, elementId: string) => previous?.tasks.find((t) => t.id.endsWith(`-${shapeCode(elementId)}`));
 
 /**
  * Alt-dragging a task in Excalidraw moves the old elements and leaves copies, with new ids, in their place.
@@ -83,7 +85,7 @@ function busyHours(knots: Knot[]): { stretches: Stretch[]; pxPerHour: number } {
  */
 function swapBackCopies(elements: ExElement[], previous?: GanttBoard): { elements: ExElement[]; wasCalled: Map<string, string> } {
   const byId = new Map(elements.map((e) => [e.id, e]));
-  const named = (elementId: string) => previous?.tasks.find((t) => t.id.endsWith(`-${shapeCode(elementId)}`))?.id;
+  const named = (elementId: string) => addedBefore(previous, elementId)?.id;
   const newId = new Map<string, string>();
   const wasCalled = new Map<string, string>();
   for (const copy of elements) {
@@ -139,8 +141,7 @@ interface Raw {
 
 /**
  * Read a gantt drawing back into a board file. With `previous` (the board file the drawing was drafted
- * from, or last read into), also list what changed, and keep what the drawing doesn't show: arrows it
- * left off and each task's data.
+ * from, or last read into), also list what changed, and keep each task's data from it.
  */
 export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResult {
   const file = sceneValue as Partial<ExScene>;
@@ -177,15 +178,13 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
   // The time line, to read places as times.
   const timelineTag = elements.map(e39g).find((d) => d?.kind === "timeline");
   const knots = timelineTag?.kind === "timeline" && timelineTag.knots.length > 1 ? timelineTag.knots : undefined;
-  const busy = knots && busyHours(knots);
   if (!knots) warnings.push("The time line was deleted, so dragged and resized bars couldn't be read as times. Undo deleting it and read again, or draft the board again.");
-  /** The working time between two places: in the owner's hours, or, with nobody named, outside the quiet hours. */
+  /** The working time between two places, in the owner's hours: any hour, for nobody or for an owner without fixed ones. */
   const workBetween = (x1: number, x2: number, owner: string | undefined): number => {
     const [from, to] = [minuteAt(knots!, x1), minuteAt(knots!, x2)];
     const worker = owner !== undefined && calendar && Object.hasOwn(calendar, owner) ? calendar[owner] : undefined;
-    const hours = worker ? workingHours(worker, from, to) : busy!.stretches.map(([a, b]): Stretch => [Math.max(a, from), Math.min(b, to)]);
     // A bar wholly outside those hours still has a length.
-    return hours.reduce((sum, [a, b]) => sum + Math.max(0, b - a), 0) || to - from;
+    return workingHours(worker, from, to).reduce((sum, [a, b]) => sum + b - a, 0) || to - from;
   };
   /**
    * How much longer a bar was made. With one end still in place, that is the working time the other end
@@ -194,7 +193,7 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
   const lengthened = (el: ExElement, was: { x: number; width: number }, owner: string | undefined): number => {
     if (near(el.width, was.width)) return 0;
     if (near(el.x, was.x) || near(el.x + el.width, was.x + was.width)) return workBetween(el.x, el.x + el.width, owner) - workBetween(was.x, was.x + was.width, owner);
-    return ((el.width - was.width) * HOUR) / busy!.pxPerHour;
+    return ((el.width - was.width) * HOUR) / hourWidth(knots!);
   };
 
   // Which shapes are tasks: e39g's own, copies of them, and boxes with words in them.
@@ -250,8 +249,10 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
         words = original ?? "(no text)";
         warnings.push(`Task "${original ?? tagged.id}" has no text${original ? ", so its old text was kept" : ""}. To remove a task, delete its bar.`);
       } else {
-        words = `Copy of ${original ?? tagged.id}`;
-        warnings.push(`"${words}" was copied without its words. Give it its own.`);
+        // An earlier read has named it already, perhaps after words the original no longer has.
+        const readBefore = addedBefore(previous, wasCalled.get(shape.id) ?? shape.id)?.text;
+        words = readBefore ?? `Copy of ${original ?? tagged.id}`;
+        if (!readBefore) warnings.push(`"${words}" was copied without its words. Give it its own.`);
       }
     } else if (!words) words = "(no text)";
 
@@ -268,8 +269,8 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
     raw.push({ task, el: shape, ...(tagged && isOwn(shape) ? { drawn: tagged.drawn } : {}) });
   }
 
-  // In-progress dots. A task's own dot stays its own while it is where the draft put it, even when the bar
-  // was resized away from under it; any other dot counts for the bar it sits on, nearest corner first.
+  // In-progress dots. A task's own dot stays its own while it is where the draft put it, or moved from there
+  // with its bar, even when the bar was resized away from under it; any other dot counts for the bar it sits on, nearest corner first.
   const dotted = new Set<ExElement>();
   for (const e of elements) {
     const d = e39g(e);
@@ -279,7 +280,10 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
     if (own) {
       const { x, y, width, origin } = own.drawn!;
       const [dx, dy] = origin ? [c.x - (x + width * 0.75), c.y - (y + width * 0.25)] : [c.x - (x + width), c.y - y];
-      if (near(dx, 0) && near(dy, 0)) {
+      // Where the draft put it, or as far from there as either end of its bar is: then they moved together.
+      const { el } = own;
+      const withBar = near(dy, el.y - y) && (near(dx, el.x - x) || near(dx, el.x + el.width - x - width));
+      if (withBar || (near(dx, 0) && near(dy, 0))) {
         dotted.add(own.el);
         continue;
       }
@@ -367,13 +371,20 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
       const wasAt = minuteAt(knots, drawn.x + drawn.origin);
       // Resizing a diamond moves its middle, which isn't a drag.
       const oneEndStayed = resized && shapeless && (near(el.x, drawn.x) || near(el.x + el.width, drawn.x + drawn.width));
-      const moved = !oneEndStayed && !near(middle ? center(el).x : el.x, drawn.x + drawn.origin) && Math.abs(start - wasAt) >= DRAG_STEP / 2;
-      if (moved && (done || drawn.readiness === "done")) doneMoved.push(task.text);
+      const slip = ownerOf(task) !== tagged!.task.groups?.[OWNER] ? LANE_SLIP : SLIP;
+      const moved = !oneEndStayed && Math.abs((middle ? center(el).x : el.x) - drawn.x - drawn.origin) >= slip && Math.abs(start - wasAt) >= DRAG_STEP / 2;
+      if (moved && done) doneMoved.push(task.text);
+      else if (moved && drawn.readiness === "done") {
+        // It isn't done after all, so where it was dropped is when it may start.
+        const at = round(start, DRAG_STEP);
+        if (at > nowMinute) r.dropped = at;
+      }
       else if (moved) {
         const at = round(start, DRAG_STEP);
         if (at > wasAt || (drawn.notBefore && at > nowMinute)) r.dropped = at;
         else if (drawn.notBefore) delete task.notBefore;
-        else cantBeEarlier.push(task.text);
+        // Pulling only the left end makes a bar longer; it doesn't ask for an earlier start.
+        else if (!near(el.x + el.width, drawn.x + drawn.width)) cantBeEarlier.push(task.text);
       } else if (!resized && mine.some((s) => !near(s.el.x, s.x) && !near(s.el.x + s.el.width, s.x + s.width))) loneSittings.push(task.text);
     }
     if (r.dropped !== undefined) task.notBefore = formatTime(r.dropped);
@@ -395,18 +406,25 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
 
   // A task whose first sitting was deleted but not the others is still there.
   const restored = new Set<string>();
+  const lost = new Set<string>();
   for (const s of sittings) {
     const before = prevTasks.get(s.task);
-    if (!before || taskIds.has(s.task)) continue;
+    if (taskIds.has(s.task)) continue;
+    if (!before) {
+      const words = byId.get(elementIds.taskText(s.task));
+      if (s.own) lost.add((words && textOf(words)) || s.task);
+      continue;
+    }
     taskIds.add(s.task);
     restored.add(s.task);
     raw.push({ task: { ...before }, el: s.el });
     warnings.push(`Only some of the sittings of "${before.text}" were deleted, so it was kept as it was. To remove it, delete all of them.`);
   }
+  for (const words of lost) warnings.push(`The first sitting of "${words}" was deleted, and there is no board file to take the task from, so it was removed. Undo deleting it, or name the board file with --board.`);
   for (const s of sittings) if (restored.has(s.task)) taskOf.set(s.el.id, s.task);
 
-  // Arrows: those attached to a task at both ends. Arrows the draft left off (from done tasks, or
-  // implied by others) stay; an arrow the draft drew and the person deleted goes.
+  // Arrows: those attached to a task at both ends, and those each bar notes that the draft left off (from
+  // done tasks, or implied by others). Any other arrow in the board file was deleted from the drawing.
   const present = new Map<string, { from: string; to: string }>();
   let looseArrows = 0;
   for (const a of elements.filter((e) => e.type === "arrow")) {
@@ -414,21 +432,24 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
     for (const t of elements) if (t.type === "text" && t.containerId === a.id) used.add(t);
     const from = a.startBinding ? taskOf.get(a.startBinding.elementId) : undefined;
     const to = a.endBinding ? taskOf.get(a.endBinding.elementId) : undefined;
+    if (from && to && from !== to) {
+      present.set(`${from}\u0000${to}`, { from, to });
+      continue;
+    }
     // An arrow the draft drew to a task that was deleted since goes with it.
     const [, wasFrom, wasTo] = /^e39g:blocks:([^:]+):([^:]+)$/.exec(a.id) ?? [];
-    if (wasFrom && !(taskIds.has(wasFrom) && taskIds.has(wasTo))) continue;
-    if (!from || !to || from === to) looseArrows++;
-    else present.set(`${from}\u0000${to}`, { from, to });
+    if (!wasFrom || (taskIds.has(wasFrom) && taskIds.has(wasTo))) looseArrows++;
   }
   if (looseArrows)
     warnings.push(
       `${looseArrows} arrow${looseArrows > 1 ? "s aren't" : " isn't"} attached to a task at both ends, so ${looseArrows > 1 ? "they were" : "it was"} left out. Drag an arrow's ends onto bars until they snap to attach it.`,
     );
-  const drawnAs = new Map(raw.flatMap((r) => (r.drawn ? [[r.task.id, r.drawn] as const] : [])));
-  const prevGraph = previous && new Graph(previous.tasks);
-  const wasDrawn = new Set<string>();
-  for (const e of prevGraph?.drawnEdges() ?? []) if (!drawnAs.has(e.from)) wasDrawn.add(`${e.from}\u0000${e.to}`);
-  for (const [from, d] of drawnAs) for (const to of d.blocks ?? []) wasDrawn.add(`${from}\u0000${to}`);
+  const leftOff = new Set<string>();
+  for (const r of raw) {
+    const d = e39g(r.el);
+    // A bar that was cut and pasted is a copy by its element's id, but still the same task.
+    if (d?.kind === "task" && d.id === r.task.id) for (const to of d.drawn.leftOff ?? []) leftOff.add(`${d.id}\u0000${to}`);
+  }
   const blocks = new Map<string, string[]>();
   const addBlock = (from: string, to: string) => {
     const list = blocks.get(from) ?? [];
@@ -437,7 +458,12 @@ export function readGantt(sceneValue: unknown, previous?: GanttBoard): ReadResul
   for (const t of previous?.tasks ?? [])
     for (const to of t.blocks ?? []) {
       const key = `${t.id}\u0000${to}`;
-      if (taskIds.has(t.id) && taskIds.has(to) && (present.has(key) || !wasDrawn.has(key) || restored.has(t.id) || restored.has(to))) addBlock(t.id, to);
+      if (taskIds.has(t.id) && taskIds.has(to) && (present.has(key) || leftOff.has(key) || restored.has(t.id) || restored.has(to))) addBlock(t.id, to);
+    }
+  if (!previous)
+    for (const key of leftOff) {
+      const [from, to] = key.split("\u0000");
+      if (taskIds.has(to)) addBlock(from, to);
     }
   for (const { from, to } of present.values()) addBlock(from, to);
 

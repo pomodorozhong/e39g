@@ -70,12 +70,10 @@ describe.each(VIEWS)("readGantt, drawn as %s", (view) => {
     expect(r.board).toEqual(sampleBoard());
   });
 
-  test("a drawing alone gives the whole board back, except the arrows it left off", () => {
+  test("a drawing alone gives the whole board back", () => {
     const { board, changes } = readGantt(draft(view));
     expect(changes).toBeNull();
     const want = sampleBoard();
-    want.tasks.find((t) => t.id === "permit")!.blocks = undefined;
-    want.tasks.find((t) => t.id === "menu")!.blocks = ["print", "dough"];
     if (view === "lanes") want.view = "lanes";
     const byId = (b: GanttBoard) => ({ ...b, tasks: b.tasks.map((t) => ({ ...t, blocks: t.blocks && [...t.blocks].sort() })).sort((p, q) => (p.id < q.id ? -1 : 1)), notes: [...b.notes!].sort((p, q) => (p.text < q.text ? -1 : 1)) });
     expect(byId(parseGanttBoard(JSON.parse(JSON.stringify(board))))).toEqual(byId(want));
@@ -177,6 +175,8 @@ describe.each(VIEWS)("readGantt, drawn as %s", (view) => {
     const r = read(scene);
     expect(r.changes).toEqual([]);
     expect(r.warnings).toEqual([expect.stringContaining("Only some of the sittings")]);
+    // Without a board file there is nothing to keep it from.
+    expect(readGantt(scene).warnings).toEqual([expect.stringContaining('The first sitting of "Paint the shelves" was deleted')]);
   });
 
   test("resizing a decision doesn't change its estimate or its start", () => {
@@ -229,6 +229,53 @@ describe.each(VIEWS)("readGantt, drawn as %s", (view) => {
     expect(read(scene).task("shelves").status).toBe("doing");
   });
 
+  test("a dot left behind by a shorter bar still counts after both are dragged", () => {
+    const scene = draft(view);
+    card(scene, "shelves").width -= 60;
+    drag(scene, "shelves", 200);
+    expect(read(scene).task("shelves").status).toBe("doing");
+  });
+
+  test("a done task made green and dragged starts where it was dropped", () => {
+    const scene = draft(view);
+    card(scene, "permit").backgroundColor = FILLS.go;
+    dragTo(scene, "permit", "2026-12-19T12:00");
+    const r = read(scene);
+    expect(r.task("permit")).toMatchObject({ notBefore: "2026-12-19T12:00" });
+    expect(r.task("permit").status).toBeUndefined();
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("pulling only the left end of a bar further left is a longer estimate, not an earlier start", () => {
+    const scene = draft(view);
+    const dough = card(scene, "dough");
+    dough.x -= axis.pxPerHour / 2;
+    dough.width += axis.pxPerHour / 2;
+    const r = read(scene);
+    expect(r.task("dough")).toMatchObject({ estimate: "1h30m" });
+    expect(r.warnings).toEqual([]);
+  });
+
+  test("a bar of someone without fixed hours counts every hour it covers", () => {
+    const { calendar, ...rest } = sampleBoard();
+    const board = parseGanttBoard({ ...rest, calendar: { you: calendar!.you, agent: calendar!.agent } });
+    const scene = draft(view, board);
+    const { knots } = find(scene, elementIds.timeline).customData!.e39g as { knots: Parameters<typeof xAt>[0] };
+    const bake = card(scene, "bake");
+    bake.width = xAt(knots, parseTime("2026-12-19T09:45")!) - bake.x;
+    expect(read(scene, board).task("bake").estimate).toBe("13h");
+  });
+
+  test("on a long plan, a slip of a few pixels isn't a drag", () => {
+    const tasks = Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, text: `Task ${i}`, groups: { owner: "you" }, estimate: "4h" }));
+    const board = parseGanttBoard({ ...sampleBoard(), notes: [], calendar: { you: { every: [["09:00", "17:00"]] } }, tasks });
+    const scene = draft(view, board);
+    for (const { id } of tasks) drag(scene, id, 5);
+    expect(read(scene, board).changes).toEqual([]);
+    drag(scene, "t3", 20);
+    expect(read(scene, board).changes).toHaveLength(1);
+  });
+
   test("arrows are blockers: new ones, deleted ones, and ones left off", () => {
     const scene = draft(view);
     // Onto the words, and from a later sitting: both belong to their task.
@@ -238,6 +285,26 @@ describe.each(VIEWS)("readGantt, drawn as %s", (view) => {
     expect(r.text).toEqual(['"Paint the shelves" now blocks "Print the menu".', '"Make the dough" no longer blocks "Bake test loaves".']);
     expect(r.task("menu").blocks).toEqual(["print", "dough", "open"]);
     expect(r.task("permit").blocks).toEqual(["menu"]);
+  });
+
+  test("an arrow the person drew can be deleted or moved after it was read", () => {
+    const scene = draft(view);
+    drawArrow(scene, elementIds.task("shelves"), elementIds.task("print"));
+    const first = read(scene);
+    find(scene, "person-arrow").startBinding!.elementId = elementIds.task("dough");
+    const second = read(scene, first.board);
+    expect(second.text).toEqual(['"Make the dough" now blocks "Print the menu".', '"Paint the shelves" no longer blocks "Print the menu".']);
+    remove(scene, "person-arrow");
+    expect(read(scene, second.board).text).toEqual(['"Make the dough" no longer blocks "Print the menu".']);
+  });
+
+  test("an arrow moved off a deleted task onto another one counts", () => {
+    const scene = draft(view);
+    remove(scene, elementIds.task("dough"));
+    find(scene, elementIds.blocks("dough", "bake")).startBinding!.elementId = elementIds.task("print");
+    const r = read(scene);
+    expect(r.text).toContain('"Print the menu" now blocks "Bake test loaves".');
+    expect(r.warnings).toEqual([]);
   });
 
   test("a loose arrow is left out with a warning", () => {
@@ -322,6 +389,16 @@ describe("bars", () => {
     expect(read(scene, r.board).changes).toEqual([{ type: "task-edited", task: id, from: "Order flour", to: "Order rye" }]);
   });
 
+  test("a copy without words keeps the name it was first read by", () => {
+    const scene = draft();
+    copy(scene, "print", 300, 0);
+    const first = read(scene);
+    expect(first.board.tasks.at(-1)!.text).toBe("Copy of Print the menu");
+    const words = find(scene, elementIds.taskText("print"));
+    words.originalText = words.text = "Print it";
+    expect(read(scene, first.board).text).toEqual(['Changed the task "Print the menu" to "Print it".']);
+  });
+
   test("a new diamond is a decision", () => {
     const scene = draft();
     addBox(scene, "d", "Rye or wheat?", { x: 0, y: 600, width: 140, type: "diamond" });
@@ -366,6 +443,13 @@ describe("lanes", () => {
     const r = read(none, board);
     expect(r.task("dough").groups).toBeUndefined();
     expect(r.task("menu").groups).toEqual({ room: "shop" });
+  });
+
+  test("a sideways slip while changing lanes isn't a pin", () => {
+    const scene = draft("lanes");
+    dragToLane(scene, "dough", "oven");
+    drag(scene, "dough", 13);
+    expect(read(scene).text).toEqual(['Moved "Make the dough" from You to Oven.']);
   });
 
   test("a flag dropped in a lane gets that owner, and a bar dropped among the flags keeps its own", () => {

@@ -51,7 +51,7 @@ Both share the rest:
 
 | You do this in the editor | `e39g read` reports |
 | --- | --- |
-| Drag a bar, diamond or flag to a later time | It starts no earlier than there (a pin), rounded to 15 minutes |
+| Drag a bar, diamond or flag to a later time | It starts no earlier than there (a pin), rounded to 15 minutes. A drag of less than 6 pixels, or 16 when the lane changes too, counts as a slip of the hand |
 | Drag a pinned one back to now, or delete its blue dot | The pin is gone |
 | Drag one without a pin earlier | Nothing: it already starts as soon as it can. `read` says so |
 | Resize a bar, or any sitting of a split task | A new estimate, rounded to 5 minutes |
@@ -73,8 +73,8 @@ After the changes, `read` adds what they mean: when the plan now finishes, what 
 
 - **Nothing moves while you drag.** The drawing keeps showing the old plan until the next draft, so `read` works out the new one and warns when a dropped task will really start later, because a blocker or its owner's hours are in the way.
 - **A pin that changes nothing isn't kept.** After dragging a whole chain, only its first task is pinned, and the others follow it.
-- **A resized bar counts its owner's hours only.** Stretching a bar over the night to 11:00 the next day adds the hours its owner works in between, not the night. Without an owner's hours to go by, quiet hours don't count. For someone who works at any hour, such as an unattended run, every hour counts, including the quiet ones that are drawn narrower.
-- **The drawing wins over the board file**, for everything it shows. Each bar keeps how it was drawn in `customData.e39g`, so reading the same drawing twice gives the same board. `now`, the hours, the view and the task order come from the board file.
+- **A resized bar counts its owner's hours only.** Stretching a bar over the night to 11:00 the next day adds the hours its owner works in between, not the night. For someone who works at any hour, such as an unattended run, and for a task without an owner, every hour counts, including the quiet ones that are drawn narrower.
+- **The drawing wins over the board file**, for everything it shows. Each bar keeps how it was drawn in `customData.e39g`, so reading the same drawing twice gives the same board. That includes arrows: each bar notes the ones the draft left off, and any other arrow that is in the board file but not on the drawing is removed. So don't change the board file between a draft and the next read. `now`, the hours, the view and the task order come from the board file.
 - **Bars with words, a dot or several sittings are groups.** Double-click one to select the bar alone before resizing it. Resizing the whole group scales the bar too, which reads the same way.
 
 ## How it was picked
